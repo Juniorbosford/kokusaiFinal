@@ -77,7 +77,7 @@
       </form>
 
       <div class="login-hint">
-        A equipe Kokusai entra no painel administrativo. Membros das metas são enviados diretamente para a própria sala semanal.
+        {% if metas_enabled %}A equipe Kokusai entra no painel administrativo. Membros das metas são enviados diretamente para a própria sala semanal.{% else %}Acesso da equipe Kokusai ao painel administrativo.{% endif %}
       </div>
     </section>
   </main>

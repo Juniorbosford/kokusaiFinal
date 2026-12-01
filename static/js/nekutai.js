@@ -112,10 +112,11 @@
     {
       step: "Etapa 3 · Operações",
       title: "Preparando o painel",
-      sub: "Encomendas, metas e craft da semana",
+      sub: "Encomendas, produtos e craft da semana",
       lines: [
         ["lendo encomendas abertas", () => text("statEncomendas") || "ok"],
-        ["consultando salas de meta", () => (canWrite ? `${text("statMetasPagas") || 0} pagas` : "ok")],
+        ...(document.getElementById("statMetasPagas") ? [["consultando salas de meta", () => `${text("statMetasPagas") || 0} pagas`]] : []),
+        ["conferindo catálogo de produtos", () => "ok"],
         ["montando catálogo de craft", () => "pronto"],
       ],
     },

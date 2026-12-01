@@ -3307,6 +3307,7 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
 .nk-os .mov-totals{border-color:#353535;border-radius:10px;background:#353535}
 .nk-os .mov-totals div{background:var(--sumi-900)}
 .nk-os .dash-grid .panel-card{padding:0;overflow:hidden}
+.nk-os .dash-grid>.panel-card:only-child{grid-column:1/-1}
 .nk-os .dash-grid .panel-head{margin:0;padding:14px 20px;background:#2d2d2d;border-bottom:1px solid #353535}
 .nk-os .dash-grid .panel-head h3{font-size:.95rem;font-weight:700}
 .nk-os .dash-grid .dash-list,.nk-os .dash-grid .dash-metas{padding:12px 20px 18px}
@@ -3563,7 +3564,7 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
         <button class="nav-link" data-target="reunioes"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h3M8 17h6"/></svg></span><span>Reuniões</span></button>
         <button class="nav-link" data-target="familias"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M14 16a4.5 4.5 0 0 1 6.5 4"/></svg></span><span>Famílias</span></button>
         <button class="nav-link" data-target="produtos"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12 12 20 4 12V4h8l8 8Z"/><circle cx="8.5" cy="8.5" r="1.5"/></svg></span><span>Produtos</span></button>
-        <button class="nav-link" data-target="metas"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="m12 12 7-7M16 5h3v3"/></svg></span><span>Salas de Meta</span></button>
+        
         <button class="nav-link" data-target="registro-bau"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11V9a8 8 0 0 1 16 0v2"/><rect x="3" y="11" width="18" height="9" rx="2"/><path d="M3 15h18"/><rect x="10.5" y="13.5" width="3" height="3" rx=".7"/></svg></span><span>Registro Baú</span></button>
         <button class="nav-link" data-target="craft"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m14 6 4-4 4 4-4 4"/><path d="m18 6-7 7"/><path d="m5 12 7 7-3 3-7-7 3-3Z"/><path d="m7 14-2 2M10 17l-2 2"/></svg></span><span>Craft</span></button>
       </nav>
@@ -3620,17 +3621,6 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
               <button type="button" class="ghost-btn compact-btn" data-goto="encomendas">Ver encomendas</button>
             </div>
             <ul class="dash-list" id="dashEncomendas"><li class="dash-empty">Carregando...</li></ul>
-          </section>
-          
-          <section class="panel-card">
-            <div class="panel-head">
-              <h3>Metas da semana</h3>
-              <button type="button" class="ghost-btn compact-btn" data-goto="metas">Abrir metas</button>
-            </div>
-            <div class="dash-metas">
-              <div><strong id="statMetasPagas">0</strong><span>pagas</span></div>
-              <div><strong id="statMetasPendentes">0</strong><span>a revisar</span></div>
-            </div>
           </section>
           
         </div>
@@ -4140,99 +4130,6 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
       </section>
 
       
-      <section class="view" id="metas">
-
-        <section class="panel-card meta-admin-summary-card">
-          <div class="meta-admin-summary-head">
-            <div class="meta-week-box">
-              <span>Semana atual</span>
-              <strong id="metaSemanaAtual">--</strong>
-              <small id="metaProgresso">0/0 pagos</small>
-            </div>
-            <div class="meta-kpi-grid">
-              <div><span>Salas</span><strong id="metaTotal">0</strong></div>
-              <div><span>Pagas</span><strong id="metaPagas">0</strong></div>
-              <div><span>Não pagas</span><strong id="metaNaoPagas">0</strong></div>
-              <div><span>A revisar</span><strong id="metaPendentes">0</strong></div>
-            </div>
-          </div>
-          <div class="meta-week-close-panel">
-            <div>
-              <span id="metaCycleStatus">Carregando ciclo...</span>
-              <small id="metaCycleDeadline">Prazo: quarta-feira às 23:59</small>
-            </div>
-            <button type="button" class="primary-btn" id="finalizeMetaWeekBtn" disabled>Finalizar semana e baixar TXT</button>
-          </div>
-          <div class="feedback" id="metasFeedback" hidden></div>
-        </section>
-
-        <section class="panel-card disclosure-panel" id="metaMembersPanel" data-disclosure-panel data-disclosure-label="Gerenciar membros">
-          <div class="panel-head">
-            <div>
-              <p class="panel-kicker">Equipe</p>
-              <h3>Quem participa das metas</h3>
-            </div>
-          </div>
-          <p class="meta-members-note">Remover tira a pessoa do painel e bloqueia o acesso dela, mas o histórico, as fotos e os logs continuam guardados. Dá para reativar depois.</p>
-          <div class="meta-members-layout">
-            <form id="memberAddForm" class="meta-members-form" autocomplete="off">
-              <div class="field">
-                <label for="mm_username">Usuário de acesso</label>
-                <input id="mm_username" maxlength="32" placeholder="ex.: carla" autocapitalize="none" required />
-                <small class="field-help">De 3 a 32 caracteres: letras minúsculas, números, ponto, hífen ou _.</small>
-              </div>
-              <div class="field">
-                <label for="mm_display_name">Nome no painel de metas</label>
-                <input id="mm_display_name" maxlength="40" placeholder="ex.: Carla" required />
-              </div>
-              <div class="field">
-                <label for="mm_password">Senha inicial (opcional)</label>
-                <input id="mm_password" type="password" autocomplete="new-password" placeholder="Em branco: gerar senha provisória" />
-                <small class="field-help">A pessoa pode trocar a senha no próprio perfil.</small>
-              </div>
-              <button type="submit" class="primary-btn" id="mm_submit">Adicionar à equipe</button>
-            </form>
-            <div class="meta-members-list" id="memberAdminList" aria-live="polite">Carregando membros...</div>
-          </div>
-          <div class="member-secret" id="memberSecret" hidden>
-            <p id="memberSecretText"></p>
-            <div class="member-secret-line">
-              <code id="memberSecretCode"></code>
-              <button type="button" class="ghost-btn" id="memberSecretCopy">Copiar</button>
-              <button type="button" class="ghost-btn" id="memberSecretClose">Fechar</button>
-            </div>
-            <small>Esta senha aparece só agora e não fica salva em lugar nenhum. Passe para a pessoa e peça para trocar no perfil.</small>
-          </div>
-          <div class="feedback" id="memberAdminFeedback" role="status" hidden></div>
-        </section>
-
-        <div class="meta-admin-layout">
-          <section class="panel-card meta-rooms-list-card">
-            <div class="panel-head meta-rooms-list-head">
-              <div>
-                <p class="panel-kicker">Equipe</p>
-                <h3>Salas individuais</h3>
-              </div>
-              <div class="meta-room-search-wrap">
-                <input id="metaRoomsSearch" type="search" placeholder="Buscar pessoa..." />
-              </div>
-            </div>
-            <div class="meta-rooms-grid" id="metaRoomsGrid">
-              <div class="meta-empty-state">Carregando salas...</div>
-            </div>
-          </section>
-
-          <section class="panel-card meta-room-detail-card" id="metaRoomDetailCard">
-            <div id="metaRoomDetail" class="meta-room-detail-empty">
-              <span>📸</span>
-              <h3>Selecione uma sala</h3>
-              <p>Clique no nome de uma pessoa para ver as fotos e o histórico semanal dela.</p>
-            </div>
-            
-          </section>
-        </div>
-      </section>
-      
 
       <section class="view" id="registro-bau">
 
@@ -4409,7 +4306,7 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
     <button type="button" class="nk-dock-btn" data-dock="movimentacoes" title="Compras e vendas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16"/><path d="m3 8 4-4 4 4"/><path d="M17 20V4"/><path d="m13 16 4 4 4-4"/></svg><span>Compras e vendas</span></button>
     <button type="button" class="nk-dock-btn" data-dock="encomendas" title="Encomendas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7 8 4 8-4v10l-8 4-8-4V7Z"/><path d="M12 11v10"/></svg><span>Encomendas</span></button>
     <button type="button" class="nk-dock-btn" data-dock="craft" title="Craft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4-4 4 4-4 4"/><path d="m18 6-7 7"/><path d="m5 12 7 7-3 3-7-7 3-3Z"/></svg><span>Craft</span></button>
-    <button type="button" class="nk-dock-btn" data-dock="metas" title="Salas de Meta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="m12 12 7-7"/></svg><span>Salas de Meta</span></button>
+    
     <button type="button" class="nk-dock-btn" data-dock="produtos" title="Produtos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12 12 20 4 12V4h8l8 8Z"/><circle cx="8.5" cy="8.5" r="1.5"/></svg><span>Produtos</span></button>
   </nav>
 
@@ -6604,7 +6501,8 @@ async function loadResumo(){
       fetch("/api/resumo"),
       fetch("/api/resumo-vendas"),
       fetch("/api/resumo-encomendas"),
-      canWrite ? fetch("/api/resumo-metas") : Promise.resolve(null),
+      // Com as salas de meta em stand-by o cartão some da visão geral e o resumo não é pedido.
+      canWrite && document.getElementById("statMetasPagas") ? fetch("/api/resumo-metas") : Promise.resolve(null),
     ]);
     const dc = await parseResponse(rc);
     const dv = await parseResponse(rv);
@@ -8366,10 +8264,11 @@ window.kokusaiFirstLoad = loadAll();
     {
       step: "Etapa 3 · Operações",
       title: "Preparando o painel",
-      sub: "Encomendas, metas e craft da semana",
+      sub: "Encomendas, produtos e craft da semana",
       lines: [
         ["lendo encomendas abertas", () => text("statEncomendas") || "ok"],
-        ["consultando salas de meta", () => (canWrite ? `${text("statMetasPagas") || 0} pagas` : "ok")],
+        ...(document.getElementById("statMetasPagas") ? [["consultando salas de meta", () => `${text("statMetasPagas") || 0} pagas`]] : []),
+        ["conferindo catálogo de produtos", () => "ok"],
         ["montando catálogo de craft", () => "pronto"],
       ],
     },

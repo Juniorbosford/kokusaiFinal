@@ -196,6 +196,7 @@ No Railway o app **se recusa a iniciar** sem `SECRET_KEY`, `KOKUSAI_PASSWORD_HAS
 ### Variáveis opcionais
 
 ```text
+METAS_ENABLED=false   # salas de meta em stand-by; true reativa menu, dock, visão geral, login de membros e APIs
 TRUSTED_PROXY_COUNT=1
 LOGIN_MAX_ATTEMPTS=5
 LOGIN_MAX_ATTEMPTS_PER_USER=25
