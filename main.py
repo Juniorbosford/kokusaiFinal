@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.12.01-fundo-nekutai"
+APP_RELEASE = "2026.12.01-metas-pausadas"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -148,6 +148,12 @@ SHEET_FORMULA_PREFIXES = ("=", "+", "-", "@")
 
 # Usuário administrador. A senha nunca fica no código: o hash PBKDF2-SHA256 vem da
 # variável KOKUSAI_PASSWORD_HASH (gere com: python scripts/generate_password_hash.py).
+# Salas de meta em stand-by (dez/2026): sem metas por enquanto. O código e os dados
+# continuam guardados; para reativar, defina METAS_ENABLED=true no Railway.
+METAS_ENABLED = os.getenv("METAS_ENABLED", "false").strip().lower() in {"1", "true", "sim", "yes"}
+METAS_PAUSED_MESSAGE = "As salas de meta estão em pausa no momento. Fale com a liderança da Kokusai."
+METAS_PATH_PREFIXES = ("/minha-meta", "/api/meta-room", "/meta/photo/", "/api/meta-rooms", "/api/meta-weeks", "/api/resumo-metas", "/api/meta-members")
+
 ADMIN_PASSWORD_HASH = os.getenv("KOKUSAI_PASSWORD_HASH", "").strip()
 if not ADMIN_PASSWORD_HASH and IS_RAILWAY:
     raise RuntimeError(
@@ -1942,6 +1948,16 @@ def load_logged_user():
         )
 
 
+@app.before_request
+def block_paused_metas():
+    """Com as metas em stand-by, nenhuma rota de meta responde (nem página, nem API)."""
+    if METAS_ENABLED or not request.path.startswith(METAS_PATH_PREFIXES):
+        return None
+    if request.path.startswith("/api/"):
+        return error_response(METAS_PAUSED_MESSAGE, 404)
+    return render_login(METAS_PAUSED_MESSAGE, status=404)
+
+
 @app.context_processor
 def inject_auth_context():
     user = getattr(g, "current_user", None)
@@ -1949,6 +1965,7 @@ def inject_auth_context():
         "current_user": user,
         "is_admin": bool(user and user.get("role") == "admin"),
         "is_member": bool(user and user.get("role") == "member"),
+        "metas_enabled": METAS_ENABLED,
         "csrf_token": get_csrf_token(),
     }
 
@@ -3262,6 +3279,10 @@ def login():
 
         record = lookup_account_record(username)
         password_ok = verify_password(password, record["password_hash"] if record else dummy_password_hash())
+
+        if record and password_ok and record.get("role") == "member" and not METAS_ENABLED:
+            clear_login_attempts(key)
+            return render_login(METAS_PAUSED_MESSAGE, username, next_url, 403)
 
         if record and password_ok:
             start_session_for(username, record)

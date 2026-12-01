@@ -44,7 +44,7 @@
         <button class="nav-link" data-target="reunioes"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h3M8 17h6"/></svg></span><span>Reuniões</span></button>
         <button class="nav-link" data-target="familias"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M14 16a4.5 4.5 0 0 1 6.5 4"/></svg></span><span>Famílias</span></button>
         <button class="nav-link" data-target="produtos"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12 12 20 4 12V4h8l8 8Z"/><circle cx="8.5" cy="8.5" r="1.5"/></svg></span><span>Produtos</span></button>
-        {% if is_admin %}<button class="nav-link" data-target="metas"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="m12 12 7-7M16 5h3v3"/></svg></span><span>Salas de Meta</span></button>{% endif %}
+        {% if is_admin and metas_enabled %}<button class="nav-link" data-target="metas"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="m12 12 7-7M16 5h3v3"/></svg></span><span>Salas de Meta</span></button>{% endif %}
         <button class="nav-link" data-target="registro-bau"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11V9a8 8 0 0 1 16 0v2"/><rect x="3" y="11" width="18" height="9" rx="2"/><path d="M3 15h18"/><rect x="10.5" y="13.5" width="3" height="3" rx=".7"/></svg></span><span>Registro Baú</span></button>
         <button class="nav-link" data-target="craft"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m14 6 4-4 4 4-4 4"/><path d="m18 6-7 7"/><path d="m5 12 7 7-3 3-7-7 3-3Z"/><path d="m7 14-2 2M10 17l-2 2"/></svg></span><span>Craft</span></button>
       </nav>
@@ -102,7 +102,7 @@
             </div>
             <ul class="dash-list" id="dashEncomendas"><li class="dash-empty">Carregando...</li></ul>
           </section>
-          {% if is_admin %}
+          {% if is_admin and metas_enabled %}
           <section class="panel-card">
             <div class="panel-head">
               <h3>Metas da semana</h3>
@@ -628,7 +628,7 @@
         {% endif %}
       </section>
 
-      {% if is_admin %}
+      {% if is_admin and metas_enabled %}
       <section class="view" id="metas">
 
         <section class="panel-card meta-admin-summary-card">
@@ -902,7 +902,7 @@
     <button type="button" class="nk-dock-btn" data-dock="movimentacoes" title="Compras e vendas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16"/><path d="m3 8 4-4 4 4"/><path d="M17 20V4"/><path d="m13 16 4 4 4-4"/></svg><span>Compras e vendas</span></button>
     <button type="button" class="nk-dock-btn" data-dock="encomendas" title="Encomendas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7 8 4 8-4v10l-8 4-8-4V7Z"/><path d="M12 11v10"/></svg><span>Encomendas</span></button>
     <button type="button" class="nk-dock-btn" data-dock="craft" title="Craft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4-4 4 4-4 4"/><path d="m18 6-7 7"/><path d="m5 12 7 7-3 3-7-7 3-3Z"/></svg><span>Craft</span></button>
-    {% if is_admin %}<button type="button" class="nk-dock-btn" data-dock="metas" title="Salas de Meta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="m12 12 7-7"/></svg><span>Salas de Meta</span></button>{% endif %}
+    {% if is_admin and metas_enabled %}<button type="button" class="nk-dock-btn" data-dock="metas" title="Salas de Meta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="m12 12 7-7"/></svg><span>Salas de Meta</span></button>{% endif %}
     <button type="button" class="nk-dock-btn" data-dock="produtos" title="Produtos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12 12 20 4 12V4h8l8 8Z"/><circle cx="8.5" cy="8.5" r="1.5"/></svg><span>Produtos</span></button>
   </nav>
 

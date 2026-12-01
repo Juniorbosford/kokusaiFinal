@@ -148,6 +148,7 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
 .nk-os .mov-totals{border-color:#353535;border-radius:10px;background:#353535}
 .nk-os .mov-totals div{background:var(--sumi-900)}
 .nk-os .dash-grid .panel-card{padding:0;overflow:hidden}
+.nk-os .dash-grid>.panel-card:only-child{grid-column:1/-1}
 .nk-os .dash-grid .panel-head{margin:0;padding:14px 20px;background:#2d2d2d;border-bottom:1px solid #353535}
 .nk-os .dash-grid .panel-head h3{font-size:.95rem;font-weight:700}
 .nk-os .dash-grid .dash-list,.nk-os .dash-grid .dash-metas{padding:12px 20px 18px}

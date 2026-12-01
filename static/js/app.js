@@ -1730,7 +1730,8 @@ async function loadResumo(){
       fetch("/api/resumo"),
       fetch("/api/resumo-vendas"),
       fetch("/api/resumo-encomendas"),
-      canWrite ? fetch("/api/resumo-metas") : Promise.resolve(null),
+      // Com as salas de meta em stand-by o cartão some da visão geral e o resumo não é pedido.
+      canWrite && document.getElementById("statMetasPagas") ? fetch("/api/resumo-metas") : Promise.resolve(null),
     ]);
     const dc = await parseResponse(rc);
     const dv = await parseResponse(rv);
