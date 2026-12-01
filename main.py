@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.12.01-metas-pausadas"
+APP_RELEASE = "2026.12.01-equipe"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -1966,6 +1966,7 @@ def inject_auth_context():
         "is_admin": bool(user and user.get("role") == "admin"),
         "is_member": bool(user and user.get("role") == "member"),
         "metas_enabled": METAS_ENABLED,
+        "is_master": bool(user and user.get("role") == "admin" and not user.get("user_id")),
         "csrf_token": get_csrf_token(),
     }
 
@@ -5837,7 +5838,7 @@ def require_personal_account(view):
         user = get_current_user()
         if not user:
             return error_response("Login necessário para acessar o sistema.", 401)
-        if user["role"] != "member" or not user.get("user_id"):
+        if not user.get("user_id"):
             return error_response("A conta Kokusai é compartilhada e não pode ser alterada pelo perfil.", 403)
         csrf_error = csrf_error_if_invalid()
         if csrf_error:
@@ -5863,14 +5864,15 @@ def get_member_profile(user_id):
 
 
 def profile_payload(user):
-    shared = user["role"] != "member" or not user.get("user_id")
+    # Contas pessoais (membros e equipe) têm perfil; só a conta Kokusai é compartilhada.
+    shared = not user.get("user_id")
     profile = {} if shared else get_member_profile(user["user_id"])
     return {
         "username": user["username"],
         "display_name": user["display_name"],
         "apelido": "" if shared else (profile.get("apelido") or ""),
         "role": user["role"],
-        "role_label": "Administração (conta compartilhada)" if shared else "Membro",
+        "role_label": "Administração (conta compartilhada)" if shared else STAFF_ROLE_LABELS.get(user["role"], "Membro"),
         "shared": shared,
         "can_edit": not shared,
         "avatar": "" if shared else webp_data_uri(profile.get("avatar_b64")),
@@ -6342,6 +6344,158 @@ def reset_meta_member_password(user_id):
         })
     except Exception as error:
         log_error("Falha em /api/meta-members/redefinir-senha [POST]", error)
+        return error_response(str(error))
+
+
+# ---------------------------------------------------------------------------
+# Equipe do painel: contas pessoais de quem trabalha na Kokusai (dez/2026).
+# Ficam na mesma tabela das contas de meta (meta_users), com papel "admin"
+# (acesso total) ou "viewer" (somente visualização). Só a conta Kokusai
+# compartilhada gerencia a equipe; cada pessoa troca a própria senha no Perfil.
+# ---------------------------------------------------------------------------
+STAFF_ROLES = ("admin", "viewer")
+STAFF_ROLE_LABELS = {"admin": "Equipe · acesso total", "viewer": "Equipe · somente visualização"}
+
+
+def require_master(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        user = get_current_user()
+        if not user:
+            return error_response("Login necessário para acessar o sistema.", 401)
+        if user["role"] != "admin" or user.get("user_id"):
+            return error_response("Só a conta Kokusai gerencia a equipe.", 403)
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            csrf_error = csrf_error_if_invalid()
+            if csrf_error:
+                return csrf_error
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def staff_row(user_id):
+    return meta_query_one(
+        "SELECT id, username, display_name, role, active FROM meta_users WHERE id = ? AND role IN ('admin', 'viewer')",
+        (user_id,),
+    )
+
+
+@app.get("/api/equipe")
+@require_master
+def list_staff():
+    try:
+        ensure_meta_database_ready()
+        rows = meta_query_all(
+            "SELECT id, username, display_name, role, active, created_at FROM meta_users "
+            "WHERE role IN ('admin', 'viewer') ORDER BY active DESC, display_name ASC"
+        )
+        return json_no_store({"ok": True, "equipe": [{
+            "id": row["id"],
+            "username": row["username"],
+            "display_name": row["display_name"],
+            "role": row["role"],
+            "role_label": STAFF_ROLE_LABELS.get(row["role"], row["role"]),
+            "active": bool(row["active"]),
+            "created_at": row["created_at"],
+        } for row in rows]})
+    except Exception as error:
+        log_error("Falha em /api/equipe [GET]", error)
+        return error_response(str(error))
+
+
+@app.post("/api/equipe")
+@require_master
+def add_staff():
+    try:
+        ensure_meta_database_ready()
+        data = request.get_json(silent=True) or {}
+        username = str(data.get("username") or "").strip().lower()
+        if not MEMBER_USERNAME_PATTERN.match(username):
+            return error_response("Usuário inválido: use de 3 a 32 letras minúsculas, números, ponto, hífen ou sublinhado.", 400)
+        if username in AUTH_USERS or username in MEMBER_USERNAME_RENAMES:
+            return error_response("Esse nome de usuário é reservado. Escolha outro.", 400)
+        display_name = clean_plain_text(data.get("display_name"), "Nome", MEMBER_DISPLAY_NAME_MAX_LENGTH, required=True)
+        role = str(data.get("role") or "admin").strip().lower()
+        if role not in STAFF_ROLES:
+            return error_response("Escolha o acesso: total ou somente visualização.", 400)
+        existing = meta_query_one("SELECT id, role FROM meta_users WHERE username = ?", (username,))
+        if existing and existing["role"] != "member":
+            return error_response("Já existe uma conta da equipe com esse usuário.", 409)
+        if existing:
+            # Já tinha conta de sala de meta: vira conta da equipe (mesmo id, perfil e foto), com senha nova.
+            password = generate_temp_password()
+            meta_execute(
+                "UPDATE meta_users SET role = ?, display_name = ?, active = 1 WHERE id = ?",
+                (role, display_name, existing["id"]),
+            )
+            bump_member_session_version(existing["id"], hash_password(password))
+            log_info(f"Conta de meta promovida para a equipe. usuario={username} acesso={role} por={get_current_user()['username']}")
+            return json_no_store({
+                "ok": True,
+                "message": f"{display_name} já tinha conta de meta; agora ela é da equipe. Passe a nova senha provisória para ele.",
+                "membro": {"id": existing["id"], "username": username, "display_name": display_name, "role": role},
+                "senha_provisoria": password,
+            }, 201)
+        user_id = meta_member_id(username)
+        if meta_query_one("SELECT id FROM meta_users WHERE id = ?", (user_id,)):
+            return error_response("Já existe uma conta com esse usuário.", 409)
+        password = generate_temp_password()
+        meta_execute(
+            "INSERT INTO meta_users (id, username, display_name, password_hash, role, active, created_at) "
+            "VALUES (?, ?, ?, ?, ?, 1, ?)",
+            (user_id, username, display_name, hash_password(password), role, format_timestamp()),
+        )
+        ensure_profile_row(user_id)
+        log_info(f"Conta da equipe criada. usuario={username} acesso={role} por={get_current_user()['username']}")
+        return json_no_store({
+            "ok": True,
+            "message": f"Conta de {display_name} criada. Passe a senha provisória para ele trocar no Perfil.",
+            "membro": {"id": user_id, "username": username, "display_name": display_name, "role": role},
+            "senha_provisoria": password,
+        }, 201)
+    except ValueError as error:
+        return error_response(str(error), 400)
+    except Exception as error:
+        log_error("Falha em /api/equipe [POST]", error)
+        return error_response(str(error))
+
+
+@app.post("/api/equipe/<user_id>/redefinir-senha")
+@require_master
+def reset_staff_password(user_id):
+    try:
+        member = staff_row(user_id)
+        if not member or not member["active"]:
+            return error_response("Conta da equipe não encontrada.", 404)
+        password = generate_temp_password()
+        bump_member_session_version(user_id, hash_password(password))
+        log_info(f"Senha da equipe redefinida. usuario={member['username']} por={get_current_user()['username']}")
+        return json_no_store({
+            "ok": True,
+            "message": f"Nova senha provisória de {member['display_name']} gerada. Os aparelhos dele foram desconectados.",
+            "senha_provisoria": password,
+        })
+    except Exception as error:
+        log_error("Falha em /api/equipe/redefinir-senha [POST]", error)
+        return error_response(str(error))
+
+
+@app.post("/api/equipe/<user_id>/ativo")
+@require_master
+def toggle_staff(user_id):
+    try:
+        member = staff_row(user_id)
+        if not member:
+            return error_response("Conta da equipe não encontrada.", 404)
+        active = bool((request.get_json(silent=True) or {}).get("active"))
+        meta_execute("UPDATE meta_users SET active = ? WHERE id = ?", (1 if active else 0, user_id))
+        bump_member_session_version(user_id)
+        log_info(f"Conta da equipe {'reativada' if active else 'desativada'}. usuario={member['username']} por={get_current_user()['username']}")
+        verb = "reativada" if active else "desativada"
+        return json_no_store({"ok": True, "message": f"Conta de {member['display_name']} {verb}."})
+    except Exception as error:
+        log_error("Falha em /api/equipe/ativo [POST]", error)
         return error_response(str(error))
 
 

@@ -14,6 +14,7 @@ const VIEW_TITLES = {
   metas:"Salas de Meta",
   "registro-bau":"Registro Baú",
   craft:"Craft",
+  equipe:"Equipe",
 };
 
 function csrfHeaders(headers = {}){
