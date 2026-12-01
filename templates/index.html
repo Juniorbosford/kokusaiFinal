@@ -28,7 +28,6 @@
         <button class="nav-link active" data-target="dashboard"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></span><span>Visão geral</span></button>
         <button class="nav-link" data-target="movimentacoes"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4v16"/><path d="m3 8 4-4 4 4"/><path d="M17 20V4"/><path d="m13 16 4 4 4-4"/></svg></span><span>Compras e vendas</span></button>
         <button class="nav-link" data-target="encomendas"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7 8 4 8-4v10l-8 4-8-4V7Z"/><path d="M12 11v10"/></svg></span><span>Encomendas</span></button>
-        <button class="nav-link" data-target="relatorios"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg></span><span>Relatórios</span></button>
         <button class="nav-link" data-target="reunioes"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h3M8 17h6"/></svg></span><span>Reuniões</span></button>
         <button class="nav-link" data-target="familias"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M14 16a4.5 4.5 0 0 1 6.5 4"/></svg></span><span>Famílias</span></button>
         <button class="nav-link" data-target="produtos"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12 12 20 4 12V4h8l8 8Z"/><circle cx="8.5" cy="8.5" r="1.5"/></svg></span><span>Produtos</span></button>
@@ -226,84 +225,6 @@
         </section>
       </section>
 
-      <section class="view" id="relatorios">
-
-        <section class="panel-card report-filter-card">
-          <div class="report-filter-copy">
-            <p class="panel-kicker">Período do relatório</p>
-            <h3 id="relatorioTitulo">Ranking do mês</h3>
-            <p>O valor gasto considera somente vendas concluídas. Encomendas abertas ficam separadas como valor pendente.</p>
-          </div>
-          <div class="report-filter-actions">
-            <div class="field">
-              <label for="relatorioMes">Mês</label>
-              <input id="relatorioMes" type="month" />
-            </div>
-            <button type="button" class="primary-btn" id="relatorioGerarBtn">Gerar relatório</button>
-            <button type="button" class="ghost-btn" id="relatorioDownloadBtn" disabled>Baixar TXT</button>
-          </div>
-          <div class="feedback report-feedback" id="relatorioFeedback" hidden></div>
-        </section>
-
-        <div class="report-stats-grid">
-          <article class="stat-card report-stat-card">
-            <p>Gangues no ranking</p>
-            <strong id="relatorioGangues">0</strong>
-            <span>com vendas ou encomendas no mês</span>
-          </article>
-          <article class="stat-card report-stat-card report-stat-highlight">
-            <p>Total gasto</p>
-            <strong id="relatorioTotalGasto">R$ 0,00</strong>
-            <span>somente vendas concluídas</span>
-          </article>
-          <article class="stat-card report-stat-card">
-            <p>Compras concluídas</p>
-            <strong id="relatorioCompras">0</strong>
-            <span>vendas diretas + encomendas entregues</span>
-          </article>
-          <article class="stat-card report-stat-card">
-            <p>Encomendas pendentes</p>
-            <strong id="relatorioEncomendasPendentes">0</strong>
-            <span id="relatorioValorPendente">R$ 0,00 em aberto</span>
-          </article>
-          <article class="stat-card report-stat-card report-stat-warning">
-            <p>Vendas sem família</p>
-            <strong id="relatorioSemFamilia">0</strong>
-            <span id="relatorioValorSemFamilia">R$ 0,00 fora do ranking</span>
-          </article>
-        </div>
-
-        <section class="report-podium" id="relatorioPodio" aria-label="As três gangues que mais gastaram"></section>
-
-        <section class="panel-card table-card disclosure-panel" id="reportRankingPanel" data-disclosure-panel data-disclosure-label="Ver ranking completo">
-          <div class="panel-head">
-            <div>
-              <p class="panel-kicker">Ranking completo</p>
-              <h3>Compras e encomendas por gangue</h3>
-            </div>
-          </div>
-          <div class="table-wrap report-table-wrap">
-            <table class="responsive-table report-table">
-              <thead>
-                <tr>
-                  <th>Posição</th>
-                  <th>Gangue</th>
-                  <th>Total gasto</th>
-                  <th>Compras</th>
-                  <th>Encomendas entregues</th>
-                  <th>Encomendas pendentes</th>
-                  <th>Valor pendente</th>
-                  <th>Itens</th>
-                </tr>
-              </thead>
-              <tbody id="relatorioTable">
-                <tr><td colspan="8">Gere um relatório para visualizar o ranking.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </section>
-
       <section class="view" id="encomendas">
 
         <div class="section-grid">
@@ -346,14 +267,7 @@
                 <input id="e_quem_negociou" placeholder="Ex.: Dulce e Theo" required />
               </div>
 
-              <div class="field">
-                <label for="e_entregue">Status inicial</label>
-                <select id="e_entregue" required>
-                  <option value="">Selecione</option>
-                  <option value="Não">Pendente — manter em Encomendas</option>
-                  <option value="Sim">Já entregue — registrar direto em Vendas</option>
-                </select>
-              </div>
+              <input type="hidden" id="e_entregue" value="Não" />
 
               <div class="field">
                 <label for="e_tipo_dinheiro">Tipo de dinheiro</label>
@@ -411,53 +325,16 @@
               </div>
             </div>
 
-            <div class="order-filter-panel">
-              <div class="order-filter-top">
-                <div>
-                  <strong>Filtrar e ordenar</strong>
-                  <small>Encontre rapidamente as encomendas que precisam de atenção.</small>
-                </div>
-                <span class="order-filter-count" id="encomendasFilterCount">0 encomendas</span>
-                <button type="button" class="order-advanced-toggle" id="encomendasAdvancedToggle" aria-expanded="false" aria-controls="encomendasAdvancedFilters">Filtros avançados</button>
-              </div>
-
-              <div class="order-filter-grid" id="encomendasAdvancedFilters" hidden>
-                <div class="field order-filter-search">
-                  <label for="encomendasBusca">Buscar</label>
-                  <input id="encomendasBusca" type="search" placeholder="Família, produto ou negociador" />
-                </div>
-                <div class="field">
-                  <label for="encomendasOrdenacao">Ordenar por</label>
-                  <select id="encomendasOrdenacao">
-                    <option value="priority-deadline">Prioridade e prazo</option>
-                    <option value="deadline-asc">Prazo mais próximo</option>
-                    <option value="deadline-desc">Prazo mais distante</option>
-                    <option value="created-desc">Cadastradas recentemente</option>
-                    <option value="created-asc">Cadastradas há mais tempo</option>
-                    <option value="family-asc">Família de A a Z</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="encomendasDataInicio">Entrega de</label>
-                  <input id="encomendasDataInicio" type="date" />
-                </div>
-                <div class="field">
-                  <label for="encomendasDataFim">Entrega até</label>
-                  <input id="encomendasDataFim" type="date" />
-                </div>
-                <button type="button" class="ghost-btn order-filter-clear" id="encomendasLimparFiltros">Limpar filtros</button>
-              </div>
-
+            <div class="order-filter-panel order-filter-compact">
               <div class="order-quick-filters" role="group" aria-label="Filtro rápido de encomendas">
                 <button type="button" class="order-filter-chip active" data-order-filter="all" aria-pressed="true">Todas</button>
                 <button type="button" class="order-filter-chip" data-order-filter="priority" aria-pressed="false">Prioridades</button>
                 <button type="button" class="order-filter-chip" data-order-filter="overdue" aria-pressed="false">Vencidas</button>
-                <button type="button" class="order-filter-chip" data-order-filter="today" aria-pressed="false">Para hoje</button>
-                <button type="button" class="order-filter-chip" data-order-filter="next7" aria-pressed="false">Próximos 7 dias</button>
-                <button type="button" class="order-filter-chip" data-order-filter="undated" aria-pressed="false">Sem data reconhecida</button>
+                <button type="button" class="order-filter-chip" data-order-filter="today" aria-pressed="false">Hoje</button>
               </div>
+              <input id="encomendasBusca" class="order-search" type="search" placeholder="Buscar família, arma ou negociador" aria-label="Buscar encomendas" />
+              <span class="order-filter-count" id="encomendasFilterCount">0 encomendas</span>
             </div>
-
             <div class="table-wrap">
               <table class="responsive-table encomendas-table">
                 <thead>
@@ -553,50 +430,6 @@
 
       <section class="view" id="familias">
 
-        <section class="panel-card relationship-operations-card disclosure-panel" id="relationshipOperationsPanel" data-disclosure-panel data-disclosure-label="Ver responsáveis">
-          <div class="panel-head">
-            <div>
-              <p class="panel-kicker">Organização interna</p>
-              <h3>Responsabilidades da operação</h3>
-            </div>
-          </div>
-          <div class="relationship-operations-grid">
-            <article><span>🔐</span><div><small>Controle do baú</small><strong>Kiyotaka</strong></div></article>
-            <article><span>🧪</span><div><small>Abertura e responsabilidade pela deep</small><strong>Lipe</strong></div></article>
-            <article><span>📦</span><div><small>Compra de material e controle de estoque</small><strong>Wanda</strong></div></article>
-          </div>
-        </section>
-
-        {% if is_admin %}
-        <section class="panel-card disclosure-panel season-reset-card" id="seasonResetPanel" data-disclosure-panel data-disclosure-label="Começar nova season">
-          <div class="panel-head">
-            <div>
-              <p class="panel-kicker">Virada de season</p>
-              <h3>Começar nova season</h3>
-            </div>
-          </div>
-          <form id="seasonResetForm" class="form-grid season-reset-form">
-            <p class="field-full season-reset-text">Zera o site para começar a season do zero. Os usuários, senhas e fotos de perfil nunca são apagados. Antes de apagar, cada aba da planilha é copiada para uma aba de backup e as metas vão para um arquivo de backup no Bucket. Desmarque o que quiser manter.</p>
-            <label class="check-line" for="season_familias"><input id="season_familias" type="checkbox" data-season-key="familias" checked /><span>Famílias</span></label>
-            <label class="check-line" for="season_compras"><input id="season_compras" type="checkbox" data-season-key="compras" checked /><span>Compras</span></label>
-            <label class="check-line" for="season_vendas"><input id="season_vendas" type="checkbox" data-season-key="vendas" checked /><span>Vendas</span></label>
-            <label class="check-line" for="season_encomendas"><input id="season_encomendas" type="checkbox" data-season-key="encomendas" checked /><span>Encomendas</span></label>
-            <label class="check-line" for="season_reunioes"><input id="season_reunioes" type="checkbox" data-season-key="reunioes" checked /><span>Reuniões</span></label>
-            <label class="check-line" for="season_metas"><input id="season_metas" type="checkbox" data-season-key="metas" checked /><span>Metas de todas as semanas (os membros continuam)</span></label>
-            <label class="check-line" for="season_bau"><input id="season_bau" type="checkbox" data-season-key="bau" checked /><span>Fotos do Registro Baú (ficam em Arquivadas)</span></label>
-            <label class="check-line" for="season_produtos"><input id="season_produtos" type="checkbox" data-season-key="produtos" /><span>Produtos do catálogo</span></label>
-            <label class="check-line" for="season_crafts"><input id="season_crafts" type="checkbox" data-season-key="crafts" /><span>Crafts cadastrados</span></label>
-            <div class="field field-full">
-              <label for="season_confirmacao">Para confirmar, digite NOVA SEASON</label>
-              <input id="season_confirmacao" autocomplete="off" placeholder="NOVA SEASON" />
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="danger-btn" id="seasonResetBtn" disabled>Começar nova season</button>
-            </div>
-          </form>
-          <div class="feedback" id="seasonResetFeedback" hidden></div>
-        </section>
-        {% endif %}
 
         <div class="families-layout">
           <section class="panel-card family-form-card disclosure-panel" id="familiaEntryPanel" data-disclosure-panel data-disclosure-label="Adicionar família">
@@ -660,16 +493,7 @@
                 <label for="f_flyer_file_2">Flyer 2 — enviar imagem</label>
                 <input id="f_flyer_file_2" type="file" accept="image/jpeg,image/jpg,image/png,image/webp,.jpg,.jpeg,.png,.webp" />
               </div>
-              <div class="field">
-                <label for="f_flyer_url">Flyer 1 — link externo alternativo</label>
-                <input id="f_flyer_url" type="url" placeholder="Opcional: https://.../flyer-1.png" />
-              </div>
-              <div class="field">
-                <label for="f_flyer_url_2">Flyer 2 — link externo alternativo</label>
-                <input id="f_flyer_url_2" type="url" placeholder="Opcional: https://.../flyer-2.png" />
-              </div>
               <div class="field field-full">
-                <small class="field-help">Prefira enviar os arquivos: eles serão guardados permanentemente no Bucket e não desaparecerão após atualizações. Os links externos continuam disponíveis como alternativa.</small>
                 <label class="check-line" for="f_flyer_oculto">
                   <input id="f_flyer_oculto" type="checkbox" />
                   <span>Ocultar os flyers atuais</span>
@@ -767,6 +591,36 @@
             <div id="produtosGrid" class="families-grid"></div>
           </section>
         </div>
+        {% if is_admin %}
+        <section class="panel-card disclosure-panel season-reset-card" id="seasonResetPanel" data-disclosure-panel data-disclosure-label="Começar nova season">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Virada de season</p>
+              <h3>Começar nova season</h3>
+            </div>
+          </div>
+          <form id="seasonResetForm" class="form-grid season-reset-form">
+            <p class="field-full season-reset-text">Zera o site para começar a season do zero. Os usuários, senhas e fotos de perfil nunca são apagados. Antes de apagar, cada aba da planilha é copiada para uma aba de backup e as metas vão para um arquivo de backup no Bucket. Desmarque o que quiser manter.</p>
+            <label class="check-line" for="season_familias"><input id="season_familias" type="checkbox" data-season-key="familias" checked /><span>Famílias</span></label>
+            <label class="check-line" for="season_compras"><input id="season_compras" type="checkbox" data-season-key="compras" checked /><span>Compras</span></label>
+            <label class="check-line" for="season_vendas"><input id="season_vendas" type="checkbox" data-season-key="vendas" checked /><span>Vendas</span></label>
+            <label class="check-line" for="season_encomendas"><input id="season_encomendas" type="checkbox" data-season-key="encomendas" checked /><span>Encomendas</span></label>
+            <label class="check-line" for="season_reunioes"><input id="season_reunioes" type="checkbox" data-season-key="reunioes" checked /><span>Reuniões</span></label>
+            <label class="check-line" for="season_metas"><input id="season_metas" type="checkbox" data-season-key="metas" checked /><span>Metas de todas as semanas (os membros continuam)</span></label>
+            <label class="check-line" for="season_bau"><input id="season_bau" type="checkbox" data-season-key="bau" checked /><span>Fotos do Registro Baú (ficam em Arquivadas)</span></label>
+            <label class="check-line" for="season_produtos"><input id="season_produtos" type="checkbox" data-season-key="produtos" /><span>Produtos do catálogo</span></label>
+            <label class="check-line" for="season_crafts"><input id="season_crafts" type="checkbox" data-season-key="crafts" /><span>Crafts cadastrados</span></label>
+            <div class="field field-full">
+              <label for="season_confirmacao">Para confirmar, digite NOVA SEASON</label>
+              <input id="season_confirmacao" autocomplete="off" placeholder="NOVA SEASON" />
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="danger-btn" id="seasonResetBtn" disabled>Começar nova season</button>
+            </div>
+          </form>
+          <div class="feedback" id="seasonResetFeedback" hidden></div>
+        </section>
+        {% endif %}
       </section>
 
       {% if is_admin %}

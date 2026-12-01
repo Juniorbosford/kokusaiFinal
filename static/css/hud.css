@@ -1623,3 +1623,8 @@ td .money-type-badge,td .status-badge{max-width:100%;white-space:normal;line-hei
 .order-item-line{display:flex;align-items:center;white-space:nowrap}
 .order-item-title strong{display:inline-flex;align-items:center}
 .quick-product-btn .product-icon{width:22px;height:14px;margin-right:2px}
+/* Encomendas: filtro rápido + busca numa linha só */
+.order-filter-compact{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.order-filter-compact .order-quick-filters{margin:0;padding:0;border:0}
+.order-search{flex:1 1 220px;min-height:36px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--sumi-input);color:var(--washi);font:inherit;font-size:.85rem}
+.order-filter-compact .order-filter-count{margin-left:auto;color:var(--ash);font-size:.78rem}

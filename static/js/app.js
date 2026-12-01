@@ -1109,10 +1109,6 @@ function resetFamiliaForm(){
   if(contato2) contato2.type = "password";
   if(toggleFamilyContactBtn) toggleFamilyContactBtn.textContent = "Mostrar";
   if(toggleFamilyContact2Btn) toggleFamilyContact2Btn.textContent = "Mostrar";
-  const flyerUrl1 = document.getElementById("f_flyer_url");
-  const flyerUrl2 = document.getElementById("f_flyer_url_2");
-  if(flyerUrl1) flyerUrl1.placeholder = "Opcional: https://.../flyer-1.png";
-  if(flyerUrl2) flyerUrl2.placeholder = "Opcional: https://.../flyer-2.png";
   if(familiaSubmitBtn) familiaSubmitBtn.textContent = "Adicionar Família/Gangue";
   if(familiaCancelEditBtn) familiaCancelEditBtn.hidden = true;
   const entryPanel = document.getElementById("familiaEntryPanel");
@@ -1142,14 +1138,6 @@ function iniciarEdicaoFamilia(id){
   document.getElementById("f_preco_compra").value = item.preco_compra_da_familia || "";
   document.getElementById("f_contato").value = item.contato || "";
   document.getElementById("f_contato_2").value = item.contato_2 || "";
-  const storedFlyer1 = storedFamilyFlyer(item, 1);
-  const storedFlyer2 = storedFamilyFlyer(item, 2);
-  const flyerUrl1 = document.getElementById("f_flyer_url");
-  const flyerUrl2 = document.getElementById("f_flyer_url_2");
-  flyerUrl1.value = isStoredBucketFlyer(storedFlyer1) ? "" : storedFlyer1;
-  flyerUrl2.value = isStoredBucketFlyer(storedFlyer2) ? "" : storedFlyer2;
-  flyerUrl1.placeholder = isStoredBucketFlyer(storedFlyer1) ? "Flyer 1 já armazenado no Bucket" : "Opcional: https://.../flyer-1.png";
-  flyerUrl2.placeholder = isStoredBucketFlyer(storedFlyer2) ? "Flyer 2 já armazenado no Bucket" : "Opcional: https://.../flyer-2.png";
   document.getElementById("f_flyer_oculto").checked = Boolean(item.flyer_oculto);
   document.getElementById("f_observacao").value = item.observacao || "";
   if(familiaSubmitBtn) familiaSubmitBtn.textContent = "Salvar alterações";
@@ -1178,14 +1166,7 @@ function toggleSecretFamilyInput(inputId, button){
 toggleFamilyContactBtn?.addEventListener("click", () => toggleSecretFamilyInput("f_contato", toggleFamilyContactBtn));
 toggleFamilyContact2Btn?.addEventListener("click", () => toggleSecretFamilyInput("f_contato_2", toggleFamilyContact2Btn));
 
-onInput("f_flyer_url", () => {
-  const hidden = document.getElementById("f_flyer_oculto");
-  if(hidden && inputValue("f_flyer_url").trim()) hidden.checked = false;
-});
-onInput("f_flyer_url_2", () => {
-  const hidden = document.getElementById("f_flyer_oculto");
-  if(hidden && inputValue("f_flyer_url_2").trim()) hidden.checked = false;
-});
+
 
 async function uploadFamilyFlyerFile(familyId, slot, file){
   if(!file) return null;
@@ -1208,8 +1189,6 @@ familiaForm?.addEventListener("submit", async (event) => {
   const currentFamily = editing ? familiasCache.find(item => item.id === familiaEmEdicaoId) : null;
   const flyerFile1 = document.getElementById("f_flyer_file")?.files?.[0] || null;
   const flyerFile2 = document.getElementById("f_flyer_file_2")?.files?.[0] || null;
-  const typedFlyerUrl1 = inputValue("f_flyer_url").trim();
-  const typedFlyerUrl2 = inputValue("f_flyer_url_2").trim();
   const payload = {
     nome: inputValue("f_nome").trim(),
     icone: inputValue("f_icone").trim(),
@@ -1219,8 +1198,8 @@ familiaForm?.addEventListener("submit", async (event) => {
     preco_compra_da_familia: inputValue("f_preco_compra").trim(),
     contato: inputValue("f_contato").trim(),
     contato_2: inputValue("f_contato_2").trim(),
-    flyer_url: typedFlyerUrl1 || (editing ? storedFamilyFlyer(currentFamily, 1) : ""),
-    flyer_url_2: typedFlyerUrl2 || (editing ? storedFamilyFlyer(currentFamily, 2) : ""),
+    flyer_url: editing ? storedFamilyFlyer(currentFamily, 1) : "",
+    flyer_url_2: editing ? storedFamilyFlyer(currentFamily, 2) : "",
     flyer_oculto: Boolean(document.getElementById("f_flyer_oculto")?.checked),
     observacao: inputValue("f_observacao").trim(),
   };
@@ -2953,7 +2932,7 @@ function renderProdutos(){
   produtosGrid.innerHTML = produtosCatalogo.map(item => {
     const photo = item.foto_url
       ? `<div class="family-flyer product-photo"><img src="${escapeHtml(item.foto_url)}" alt="Foto de ${escapeHtml(item.nome)}" loading="lazy" /></div>`
-      : `<div class="family-flyer family-flyer-empty product-photo"><span>📦</span><small>Sem foto</small></div>`;
+      : "";
     return `<article class="family-card ${item.ativo ? "open" : "closed"}">
       <div class="family-card-content">
         ${photo}
