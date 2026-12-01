@@ -1,0 +1,21 @@
+{# Barra superior do "Kokusai-OS": conta, relógio, perfil e desligar (sair). #}
+<header class="nk-bar">
+  <a class="nk-bar-user" href="{{ url_for('profile_page') }}" title="Meu perfil">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+    <span>{{ current_user.display_name }}</span>
+  </a>
+  <time class="nk-clock" id="nkClock" aria-live="off"></time>
+  <div class="nk-bar-right">
+    <span class="nk-os-name">Kokusai-OS</span>
+    <a class="nk-bar-icon" href="{{ url_for('login', trocar=1) }}" title="Trocar ou adicionar conta" aria-label="Trocar ou adicionar conta">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 11-5.7"/><path d="m16 15 2.5 2.5L22 13" class="nk-accent"/></svg>
+    </a>
+    <form action="{{ url_for('logout') }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="conta" value="{{ current_user.username }}" />
+      <button type="submit" class="nk-bar-icon" title="Sair" aria-label="Sair">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>
+      </button>
+    </form>
+  </div>
+</header>

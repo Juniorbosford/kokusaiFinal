@@ -27,6 +27,8 @@ function activateView(target){
   setText("topbarTitle", title);
   document.title = `${title} | Kokusai`;
   window.scrollTo({top:0, behavior:"smooth"});
+  // Na janela do Kokusai-OS (desktop) quem rola é o conteúdo, não a página.
+  document.querySelector(".main-content")?.scrollTo({top:0});
   // No celular o menu vira uma faixa horizontal: centraliza o item ativo para ele não ficar escondido.
   const nav = document.querySelector(".nav");
   const activeLink = nav?.querySelector(".nav-link.active");
@@ -3371,4 +3373,5 @@ resetReceitaForm();
 renderCraftInputs();
 renderRecipes();
 renderCraft();
-loadAll();
+// A tela de inicialização (nekutai.js) espera esta primeira carga para liberar o painel.
+window.kokusaiFirstLoad = loadAll();
