@@ -54,12 +54,14 @@
       ? active.map((item) => row(item, `
           <button type="button" class="ghost-btn" data-staff-reset="${esc(item.id)}">Nova senha</button>
           <button type="button" class="danger-btn" data-staff-off="${esc(item.id)}">Desativar</button>`)).join("")
-      : `<div class="meta-empty-state">Nenhuma conta da equipe ainda.</div>`;
+      : `<div class="meta-empty-state">Nenhuma outra conta cadastrada.</div>`;
     const inactiveRows = inactive.length
       ? `<p class="meta-members-subtitle">Desativadas (${inactive.length})</p>` + inactive.map((item) => row(item, `
           <button type="button" class="ghost-btn" data-staff-on="${esc(item.id)}">Reativar</button>`)).join("")
       : "";
-    list.innerHTML = `<p class="meta-members-subtitle">Ativas (${active.length})</p>${activeRows}${inactiveRows}`;
+    // A conta Kokusai vem da configuração do servidor: aparece na lista, mas não pode ser desativada.
+    const master = row({ display_name: "Kokusai", username: "kokusai", role_label: "Conta principal · não pode ser desativada", active: true }, "");
+    list.innerHTML = `<p class="meta-members-subtitle">Ativas (${active.length + 1})</p>${master}${activeRows}${inactiveRows}`;
   }
 
   async function load() {

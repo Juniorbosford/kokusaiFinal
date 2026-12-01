@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Shippori+Mincho:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261007-laca" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/hud.css') }}?v=20261201-limpo" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/hud.css') }}?v=20261201-craft-lista" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}?v=20261007-laca" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/nekutai.css') }}?v=20261201-fundo" />
 </head>
@@ -902,7 +902,7 @@
               <h3>Contas da equipe</h3>
             </div>
           </div>
-          <p class="meta-members-note">Cada pessoa da Kokusai entra com o próprio usuário. A senha provisória aparece uma vez só: passe para a pessoa e peça para trocar em Meu perfil.</p>
+          <p class="meta-members-note">Cada pessoa da Kokusai entra com o próprio usuário. A senha provisória aparece uma vez só: passe para a pessoa e peça para trocar em Meu perfil. A lista mostra todas as contas cadastradas, inclusive as das salas de meta, e qualquer uma pode ser desativada aqui.</p>
           <div class="meta-members-layout">
             <form id="staffAddForm" class="meta-members-form" autocomplete="off">
               <div class="field">
@@ -1009,8 +1009,8 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/account.js') }}?v=20261007-kiyotaka"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261201-equipe"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261201-craft-lista"></script>
   <script src="{{ url_for('static', filename='js/nekutai.js') }}?v=20261201-os"></script>
-  {% if is_master %}<script src="{{ url_for('static', filename='js/equipe.js') }}?v=20261201-equipe"></script>{% endif %}
+  {% if is_master %}<script src="{{ url_for('static', filename='js/equipe.js') }}?v=20261201-todas"></script>{% endif %}
 </body>
 </html>

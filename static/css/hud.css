@@ -1485,7 +1485,17 @@ td .money-type-badge,td .status-badge{max-width:100%;white-space:normal;line-hei
 .product-photo img{width:100%;max-height:220px;object-fit:contain}
 .product-card-top{margin-top:0}
 .order-temp-items .family-empty{grid-column:1 / -1}
-.craft-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.craft-inputs{display:grid;gap:12px}
+.craft-pick{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,.8fr) auto;gap:10px;align-items:end}
+.craft-pick .ghost-btn{min-height:40px}
+.craft-picked{display:grid;gap:8px}
+.craft-picked .field-help{margin:0}
+.craft-picked-row{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:8px;align-items:center}
+.craft-picked-row label{display:flex;flex-direction:column;gap:2px;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.craft-picked-row label small{font-weight:400;opacity:.7;font-size:.74rem}
+.craft-picked-row .family-quick-delete{min-height:38px}
+.craft-material-pick{display:grid;gap:6px;min-width:0}
+.craft-material-pick [hidden]{display:none!important}
 .craft-inputs .family-empty{grid-column:1 / -1}
 .craft-material-rows{display:grid;gap:8px;margin-bottom:8px}
 .craft-material-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr) auto;gap:8px;align-items:center}
@@ -1495,9 +1505,10 @@ td .money-type-badge,td .status-badge{max-width:100%;white-space:normal;line-hei
 .recipe-list .family-note{margin:10px 14px}
 #craftRecipeFormPanel{margin-bottom:18px}
 @media (max-width:720px){
-  .craft-inputs{grid-template-columns:1fr}
+  .craft-pick{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .craft-pick .field:first-child{grid-column:1 / -1}
   .craft-material-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
-  .craft-material-row [data-material-nome]{grid-column:1 / -1}
+  .craft-material-row .craft-material-pick{grid-column:1 / -1}
 }
 #produtoCancelEditBtn[hidden],#receitaCancelEditBtn[hidden]{display:none!important}
 .product-photo{width:100%}
