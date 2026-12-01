@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.12.01-sem-exemplos"
+APP_RELEASE = "2026.12.01-equipe-todas-contas"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -6355,6 +6355,9 @@ def reset_meta_member_password(user_id):
 # ---------------------------------------------------------------------------
 STAFF_ROLES = ("admin", "viewer")
 STAFF_ROLE_LABELS = {"admin": "Equipe · acesso total", "viewer": "Equipe · somente visualização"}
+# A aba Equipe lista todas as contas cadastradas (equipe e membros das salas de meta),
+# para a conta Kokusai poder desativar qualquer uma.
+ACCOUNT_ROLE_LABELS = {**STAFF_ROLE_LABELS, "member": "Membro · sala de meta"}
 
 
 def require_master(view):
@@ -6376,7 +6379,7 @@ def require_master(view):
 
 def staff_row(user_id):
     return meta_query_one(
-        "SELECT id, username, display_name, role, active FROM meta_users WHERE id = ? AND role IN ('admin', 'viewer')",
+        "SELECT id, username, display_name, role, active FROM meta_users WHERE id = ?",
         (user_id,),
     )
 
@@ -6388,14 +6391,14 @@ def list_staff():
         ensure_meta_database_ready()
         rows = meta_query_all(
             "SELECT id, username, display_name, role, active, created_at FROM meta_users "
-            "WHERE role IN ('admin', 'viewer') ORDER BY active DESC, display_name ASC"
+            "ORDER BY active DESC, CASE WHEN role = 'member' THEN 1 ELSE 0 END, display_name ASC"
         )
         return json_no_store({"ok": True, "equipe": [{
             "id": row["id"],
             "username": row["username"],
             "display_name": row["display_name"],
             "role": row["role"],
-            "role_label": STAFF_ROLE_LABELS.get(row["role"], row["role"]),
+            "role_label": ACCOUNT_ROLE_LABELS.get(row["role"], row["role"]),
             "active": bool(row["active"]),
             "created_at": row["created_at"],
         } for row in rows]})
@@ -6467,10 +6470,10 @@ def reset_staff_password(user_id):
     try:
         member = staff_row(user_id)
         if not member or not member["active"]:
-            return error_response("Conta da equipe não encontrada.", 404)
+            return error_response("Conta não encontrada ou desativada.", 404)
         password = generate_temp_password()
         bump_member_session_version(user_id, hash_password(password))
-        log_info(f"Senha da equipe redefinida. usuario={member['username']} por={get_current_user()['username']}")
+        log_info(f"Senha redefinida pela aba Equipe. usuario={member['username']} por={get_current_user()['username']}")
         return json_no_store({
             "ok": True,
             "message": f"Nova senha provisória de {member['display_name']} gerada. Os aparelhos dele foram desconectados.",
@@ -6487,11 +6490,16 @@ def toggle_staff(user_id):
     try:
         member = staff_row(user_id)
         if not member:
-            return error_response("Conta da equipe não encontrada.", 404)
+            return error_response("Conta não encontrada.", 404)
         active = bool((request.get_json(silent=True) or {}).get("active"))
+        is_member = member["role"] == "member"
+        if active and is_member and display_name_in_use(member["display_name"], exclude_id=user_id):
+            return error_response("Já existe um membro ativo com esse nome. Desative ou renomeie o outro antes de reativar.", 409)
         meta_execute("UPDATE meta_users SET active = ? WHERE id = ?", (1 if active else 0, user_id))
         bump_member_session_version(user_id)
-        log_info(f"Conta da equipe {'reativada' if active else 'desativada'}. usuario={member['username']} por={get_current_user()['username']}")
+        if active and is_member and METAS_ENABLED:
+            ensure_current_meta_submissions()
+        log_info(f"Conta {'reativada' if active else 'desativada'}. usuario={member['username']} por={get_current_user()['username']}")
         verb = "reativada" if active else "desativada"
         return json_no_store({"ok": True, "message": f"Conta de {member['display_name']} {verb}."})
     except Exception as error:
