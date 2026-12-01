@@ -1614,3 +1614,12 @@ td .money-type-badge,td .status-badge{max-width:100%;white-space:normal;line-hei
   .topbar .sync-label{display:none}
   .topbar-actions{flex-wrap:nowrap;width:auto}
 }
+/* Ícone pequeno da arma antes do nome (Encomendas e atalhos de produto) */
+.product-icon{display:inline-grid;place-items:center;flex:none;width:30px;height:18px;margin-right:7px;vertical-align:-4px;color:var(--washi-2)}
+.product-icon svg{width:100%;height:100%;fill:currentColor}
+.product-icon.weapon-pistola{width:22px}
+.product-icon img{width:100%;height:100%;object-fit:contain}
+.order-item-list{display:grid;gap:4px}
+.order-item-line{display:flex;align-items:center;white-space:nowrap}
+.order-item-title strong{display:inline-flex;align-items:center}
+.quick-product-btn .product-icon{width:22px;height:14px;margin-right:2px}

@@ -690,7 +690,7 @@ function renderEncomendas(){
       <td>${orderPriorityBadge(item, nearestRegularDeadline)}</td>
       <td>${escapeHtml(item.data)}</td>
       <td>${familyChipHtml(family, {nome:familyName, icone:familyIcon, responsavel:familyResponsible, linked})}</td>
-      <td><div class="order-product-cell"><span>${escapeHtml(item.o_que_pediu)}</span>${observationButton}</div></td>
+      <td><div class="order-product-cell">${orderItemsHtml(item)}${observationButton}</div></td>
       <td>${orderDeadlineHtml(item)}</td>
       <td>${personHtml(item.quem_negociou)}</td>
       <td>${moneyTypeBadge(item.tipo_dinheiro, item.percentual_dinheiro_sujo)}</td>
@@ -2855,6 +2855,28 @@ function produtosDisponiveis(){
   return produtosCatalogo.filter(item => item.ativo);
 }
 
+const WEAPON_ICONS = {
+  pistola:'<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 3h18v1.5h2V7h-8.5l-.9 2h-2.2l-.4-2H9.2L7.4 14H3.2l1.6-7H2z"/></svg>',
+  rifle:'<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M1 3.5h17V2.5h3v1h12V5.5H21v1.2l-3.2.8-1.1 3.5h-2.9l.9-3h-2.6l-1.9 3H7.1l1.2-3.5H1z"/></svg>',
+};
+
+// Ícone pequeno do produto: a foto cadastrada, ou a silhueta de pistola/rifle pela descrição.
+function productIconHtml(nome){
+  const key = normalizeFamilyFlyerKey(nome);
+  const produto = produtosCatalogo.find(item => normalizeFamilyFlyerKey(item.nome) === key);
+  if(!produto) return "";
+  if(produto.foto_url) return `<span class="product-icon"><img src="${escapeHtml(produto.foto_url)}" alt="" loading="lazy" /></span>`;
+  const descricao = normalizeFamilyFlyerKey(produto.descricao || "");
+  const tipo = descricao.includes("pistola") ? "pistola" : (descricao.includes("rifle") ? "rifle" : "");
+  return tipo ? `<span class="product-icon weapon-${tipo}">${WEAPON_ICONS[tipo]}</span>` : "";
+}
+
+function orderItemsHtml(item){
+  const itens = Array.isArray(item.itens) ? item.itens : [];
+  if(!itens.length) return escapeHtml(item.o_que_pediu || "—");
+  return `<span class="order-item-list">${itens.map(entry => `<span class="order-item-line">${productIconHtml(entry.produto)}${escapeHtml(`${entry.quantidade}x ${entry.produto}`)}</span>`).join("")}</span>`;
+}
+
 function tempOrderCards(){
   return Array.from(document.querySelectorAll("#e_temp_items [data-temp-order-item]"));
 }
@@ -2889,7 +2911,7 @@ function renderTempOrderItems(extraNames = [], {keepTyped = true} = {}){
     const price = catalogo && Number(preco) > 0 ? String(preco) : "";
     return `<div class="order-item-card" data-temp-order-item="${escapeHtml(nome)}">
       <div class="order-item-title">
-        <strong>${escapeHtml(nome)}${note}</strong>
+        <strong>${productIconHtml(nome)}${escapeHtml(nome)}${note}</strong>
         <span data-temp-subtotal>R$ 0,00</span>
       </div>
       <div class="order-item-fields">
@@ -2916,7 +2938,7 @@ document.getElementById("e_temp_items")?.addEventListener("input", updatePreview
 function renderVendaQuickProducts(){
   if(!movQuickProducts) return;
   const items = produtosDisponiveis();
-  movQuickProducts.innerHTML = items.map(item => `<button type="button" class="quick-product-btn" data-quick-produto="${escapeHtml(item.id)}">${escapeHtml(item.nome)}${Number(item.preco) > 0 ? ` <small>${escapeHtml(currency(item.preco))}</small>` : ""}</button>`).join("");
+  movQuickProducts.innerHTML = items.map(item => `<button type="button" class="quick-product-btn" data-quick-produto="${escapeHtml(item.id)}">${productIconHtml(item.nome)}${escapeHtml(item.nome)}${Number(item.preco) > 0 ? ` <small>${escapeHtml(currency(item.preco))}</small>` : ""}</button>`).join("");
   movQuickProducts.hidden = items.length === 0;
 }
 
@@ -2965,6 +2987,7 @@ async function loadProdutos(){
   renderProdutos();
   renderVendaQuickProducts();
   renderTempOrderItems();
+  renderEncomendas();
 }
 
 movQuickProducts?.addEventListener("click", event => {
