@@ -1404,15 +1404,39 @@ function renderCraftInputs(){
     craftInputsBox.innerHTML = '<div class="family-empty">Nenhum craft cadastrado ainda. Use "Adicionar craft" acima.</div>';
     return;
   }
-  craftInputsBox.innerHTML = craftRecipes.map(recipe => {
+  // Escolhe o craft numa lista suspensa; só os escolhidos aparecem embaixo, com a quantidade.
+  const options = craftRecipes.map(recipe => `<option value="${escapeHtml(recipe.id)}">${escapeHtml(recipe.nome)}</option>`).join("");
+  const picked = craftRecipes.filter(recipe => Number(craftQuantities[recipe.id] || 0) > 0);
+  const rows = picked.map(recipe => {
     const rende = Number(recipe.rende || 1);
-    const value = craftQuantities[recipe.id] || "";
-    return `<div class="field">
-      <label for="craft_qty_${escapeHtml(recipe.id)}">${escapeHtml(recipe.nome)}</label>
-      <input id="craft_qty_${escapeHtml(recipe.id)}" type="number" min="0" step="1" placeholder="0" value="${escapeHtml(value)}" data-craft-recipe="${escapeHtml(recipe.id)}" />
-      <small class="field-help">Quantas unidades quero${rende > 1 ? ` · cada craft rende ${integer(rende)}` : ""}</small>
+    return `<div class="craft-picked-row">
+      <label for="craft_qty_${escapeHtml(recipe.id)}">${escapeHtml(recipe.nome)}${rende > 1 ? `<small>cada craft rende ${integer(rende)}</small>` : ""}</label>
+      <input id="craft_qty_${escapeHtml(recipe.id)}" type="number" min="0" step="1" value="${escapeHtml(craftQuantities[recipe.id])}" data-craft-recipe="${escapeHtml(recipe.id)}" aria-label="Quantidade de ${escapeHtml(recipe.nome)}" />
+      <button type="button" class="family-quick-delete" data-craft-remove="${escapeHtml(recipe.id)}" aria-label="Tirar ${escapeHtml(recipe.nome)} do cálculo">✕</button>
     </div>`;
   }).join("");
+  craftInputsBox.innerHTML = `
+    <div class="craft-pick">
+      <div class="field">
+        <label for="craftPickSelect">O que vai craftar</label>
+        <select id="craftPickSelect"><option value="">Escolha o craft</option>${options}</select>
+      </div>
+      <div class="field">
+        <label for="craftPickQty">Quantidade</label>
+        <input id="craftPickQty" type="number" min="1" step="1" value="1" />
+      </div>
+      <button type="button" class="ghost-btn" id="craftPickAdd">Adicionar</button>
+    </div>
+    <div class="craft-picked">${rows || '<p class="field-help">Nenhum craft no cálculo ainda.</p>'}</div>`;
+}
+
+function addPickedCraft(){
+  const select = document.getElementById("craftPickSelect");
+  const qty = Math.max(0, Math.floor(Number(document.getElementById("craftPickQty")?.value || 0)) || 0);
+  if(!select?.value || qty <= 0) return;
+  craftQuantities[select.value] = (Number(craftQuantities[select.value] || 0) || 0) + qty;
+  renderCraftInputs();
+  renderCraft();
 }
 
 function collectCraftTotals(){
@@ -1529,15 +1553,13 @@ async function loadReceitas(){
     craftRecipes = Array.isArray(data.items) ? data.items : [];
     const ids = new Set(craftRecipes.map(recipe => recipe.id));
     Object.keys(craftQuantities).forEach(id => { if(!ids.has(id)) delete craftQuantities[id]; });
-    const materialList = document.getElementById("craftMaterialsList");
-    if(materialList){
-      const names = new Map();
-      craftRecipes.forEach(recipe => {
-        names.set(craftKey(recipe.nome), recipe.nome);
-        (recipe.materiais || []).forEach(item => names.set(craftKey(item.nome), item.nome));
-      });
-      materialList.innerHTML = Array.from(names.values()).map(name => `<option value="${escapeHtml(name)}"></option>`).join("");
-    }
+    const names = new Map();
+    craftRecipes.forEach(recipe => {
+      names.set(craftKey(recipe.nome), recipe.nome);
+      (recipe.materiais || []).forEach(item => names.set(craftKey(item.nome), item.nome));
+    });
+    craftMaterialNames = Array.from(names.values()).sort((a, b) => a.localeCompare(b, "pt-BR", {sensitivity:"base"}));
+    refreshReceitaMaterialSelects();
     renderCraftInputs();
     renderCraft();
     renderRecipes();
@@ -1545,6 +1567,21 @@ async function loadReceitas(){
     if(recipeGrid) recipeGrid.innerHTML = `<div class="family-empty">Falha ao carregar crafts: ${escapeHtml(error.message)}</div>`;
   }
 }
+
+craftInputsBox?.addEventListener("click", event => {
+  if(event.target.closest("#craftPickAdd")){ addPickedCraft(); return; }
+  const remove = event.target.closest("[data-craft-remove]");
+  if(!remove) return;
+  delete craftQuantities[remove.dataset.craftRemove];
+  renderCraftInputs();
+  renderCraft();
+});
+
+craftInputsBox?.addEventListener("keydown", event => {
+  if(event.key !== "Enter" || !event.target.closest("#craftPickQty, #craftPickSelect")) return;
+  event.preventDefault();
+  addPickedCraft();
+});
 
 craftInputsBox?.addEventListener("input", event => {
   const input = event.target.closest("[data-craft-recipe]");
@@ -1589,10 +1626,24 @@ const receitaSubmitBtn = document.getElementById("receitaSubmitBtn");
 const receitaCancelEditBtn = document.getElementById("receitaCancelEditBtn");
 let receitaEmEdicaoId = null;
 
-if(receitaForm && !document.getElementById("craftMaterialsList")){
-  const list = document.createElement("datalist");
-  list.id = "craftMaterialsList";
-  document.body.appendChild(list);
+// Materiais e crafts já cadastrados: a lista suspensa evita o mesmo material escrito de jeitos diferentes.
+let craftMaterialNames = [];
+const NOVO_MATERIAL = "__novo__";
+
+function fillMaterialSelect(select, current){
+  const known = craftMaterialNames.some(name => craftKey(name) === craftKey(current));
+  const options = craftMaterialNames.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`);
+  if(current && !known) options.push(`<option value="${escapeHtml(current)}">${escapeHtml(current)}</option>`);
+  select.innerHTML = `<option value="">Escolha o material</option>${options.join("")}<option value="${NOVO_MATERIAL}">+ Novo material...</option>`;
+  const match = craftMaterialNames.find(name => craftKey(name) === craftKey(current));
+  select.value = match || current || "";
+}
+
+function refreshReceitaMaterialSelects(){
+  receitaMateriais?.querySelectorAll("[data-material-select]").forEach(select => {
+    if(select.value === NOVO_MATERIAL) return;
+    fillMaterialSelect(select, select.value);
+  });
 }
 
 function addReceitaMaterialRow(item = {}){
@@ -1600,19 +1651,32 @@ function addReceitaMaterialRow(item = {}){
   const row = document.createElement("div");
   row.className = "craft-material-row";
   row.innerHTML = `
-    <input data-material-nome list="craftMaterialsList" maxlength="80" placeholder="Material" aria-label="Material" />
+    <div class="craft-material-pick">
+      <select data-material-select aria-label="Material"></select>
+      <input data-material-nome maxlength="80" placeholder="Nome do novo material" aria-label="Nome do novo material" hidden />
+    </div>
     <input data-material-qtd type="number" min="0" step="any" placeholder="Qtd." aria-label="Quantidade por craft" />
     <input data-material-custo type="number" min="0" step="0.01" placeholder="Custo un. (opcional)" aria-label="Custo por unidade do material" />
     <button type="button" class="family-quick-delete" data-remover-material aria-label="Remover material">✕</button>`;
-  row.querySelector("[data-material-nome]").value = item.nome || "";
+  fillMaterialSelect(row.querySelector("[data-material-select]"), item.nome || "");
   row.querySelector("[data-material-qtd]").value = item.quantidade ?? "";
   row.querySelector("[data-material-custo]").value = Number(item.custo_unitario || 0) > 0 ? item.custo_unitario : "";
   receitaMateriais.appendChild(row);
 }
 
+function receitaMaterialName(row){
+  const select = row.querySelector("[data-material-select]");
+  if(select.value === NOVO_MATERIAL){
+    const typed = row.querySelector("[data-material-nome]").value.trim();
+    // Se digitarem um nome que já existe, usa a grafia cadastrada.
+    return craftMaterialNames.find(name => craftKey(name) === craftKey(typed)) || typed;
+  }
+  return select.value.trim();
+}
+
 function receitaMaterialsFromForm(){
   return Array.from(receitaMateriais?.querySelectorAll(".craft-material-row") || []).map(row => ({
-    nome:row.querySelector("[data-material-nome]").value.trim(),
+    nome:receitaMaterialName(row),
     quantidade:row.querySelector("[data-material-qtd]").value,
     custo_unitario:row.querySelector("[data-material-custo]").value,
   })).filter(item => item.nome || String(item.quantidade).trim());
@@ -1628,7 +1692,7 @@ function resetReceitaForm(){
   receitaForm?.reset();
   if(receitaMateriais){
     receitaMateriais.innerHTML = "";
-    for(let i = 0; i < 3; i++) addReceitaMaterialRow();
+    addReceitaMaterialRow();
   }
   updateReceitaCostPreview();
   if(receitaSubmitBtn) receitaSubmitBtn.textContent = "Adicionar craft";
@@ -1658,6 +1722,19 @@ function iniciarEdicaoReceita(id){
 
 document.getElementById("receitaAddMaterialBtn")?.addEventListener("click", () => addReceitaMaterialRow());
 receitaMateriais?.addEventListener("input", updateReceitaCostPreview);
+receitaMateriais?.addEventListener("change", event => {
+  const select = event.target.closest("[data-material-select]");
+  if(!select) return;
+  const nameInput = select.parentElement.querySelector("[data-material-nome]");
+  const isNew = select.value === NOVO_MATERIAL;
+  nameInput.hidden = !isNew;
+  if(isNew) nameInput.focus();
+  else nameInput.value = "";
+  // Escolheu o material na última linha: já abre outra para o próximo.
+  const rows = receitaMateriais.querySelectorAll(".craft-material-row");
+  if(select.value && rows[rows.length - 1] === select.closest(".craft-material-row")) addReceitaMaterialRow();
+  updateReceitaCostPreview();
+});
 receitaMateriais?.addEventListener("click", event => {
   const button = event.target.closest("[data-remover-material]");
   if(!button) return;
