@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kokusai | Compras, Vendas, Encomendas, Relatórios, Famílias, Metas, Baú e Craft</title>
+  <title>Kokusai</title>
   <meta name="description" content="Painel operacional Kokusai para controle de compras, vendas, encomendas, relatórios, famílias, metas e craft no GTARP." />
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <meta name="kokusai-account" content="{{ current_user.username }}" />
@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Shippori+Mincho:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261007-laca" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/hud.css') }}?v=20261126-nova-season" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/hud.css') }}?v=20261201-limpo" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}?v=20261007-laca" />
 </head>
 <body data-role="{{ current_user.role }}" data-can-write="{{ 'true' if is_admin else 'false' }}">
@@ -21,19 +21,13 @@
     <aside class="sidebar">
       <div class="brand">
         <img src="{{ url_for('static', filename='images/kokusai-logo.webp') }}" alt="Logo Kokusai" class="brand-logo" />
-        <div>
-          <p class="brand-kicker">Kokusai</p>
-          <h1>Operações</h1>
-          <span>Central de gestão</span>
-        </div>
+        <strong class="brand-name">Kokusai</strong>
       </div>
 
       <nav class="nav" aria-label="Navegação principal">
         <button class="nav-link active" data-target="dashboard"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></span><span>Visão geral</span></button>
-        <button class="nav-link" data-target="compras"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 7h12l1 14H5L6 7Z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/><path d="m9 15 3 3 3-3"/><path d="M12 11v7"/></svg></span><span>Compras</span></button>
-        <button class="nav-link" data-target="vendas"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19 10 13l4 4 6-8"/><path d="M15 9h5v5"/></svg></span><span>Vendas</span></button>
+        <button class="nav-link" data-target="movimentacoes"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4v16"/><path d="m3 8 4-4 4 4"/><path d="M17 20V4"/><path d="m13 16 4 4 4-4"/></svg></span><span>Compras e vendas</span></button>
         <button class="nav-link" data-target="encomendas"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7 8 4 8-4v10l-8 4-8-4V7Z"/><path d="M12 11v10"/></svg></span><span>Encomendas</span></button>
-        <button class="nav-link" data-target="relatorios"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg></span><span>Relatórios</span></button>
         <button class="nav-link" data-target="reunioes"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h3M8 17h6"/></svg></span><span>Reuniões</span></button>
         <button class="nav-link" data-target="familias"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M14 16a4.5 4.5 0 0 1 6.5 4"/></svg></span><span>Famílias</span></button>
         <button class="nav-link" data-target="produtos"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12 12 20 4 12V4h8l8 8Z"/><circle cx="8.5" cy="8.5" r="1.5"/></svg></span><span>Produtos</span></button>
@@ -42,17 +36,7 @@
         <button class="nav-link" data-target="craft"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m14 6 4-4 4 4-4 4"/><path d="m18 6-7 7"/><path d="m5 12 7 7-3 3-7-7 3-3Z"/><path d="m7 14-2 2M10 17l-2 2"/></svg></span><span>Craft</span></button>
       </nav>
 
-      <div class="sidebar-panel">
-        <p class="sidebar-label">Ambiente</p>
-        <div class="status-line">
-          <span class="status-dot"></span>
-          <span id="systemStatus">Conectando...</span>
-        </div>
-        <p class="sidebar-help">Dados sincronizados com o backend configurado no projeto.</p>
-      </div>
-
       <div class="user-panel">
-        <p class="sidebar-label">Sessão</p>
         <div class="account-mini">
           <span class="account-avatar account-avatar-sm" data-account-avatar aria-hidden="true"></span>
           <div class="account-mini-text">
@@ -71,13 +55,8 @@
 
     <main class="main-content">
       <header class="topbar">
-        <div>
-          <p class="eyebrow" id="topbarKicker">Central operacional</p>
-          <h2 id="topbarTitle">Visão geral</h2>
-          <span class="topbar-subtitle" id="topbarSubtitle">Indicadores essenciais da operação.</span>
-        </div>
+        <h2 id="topbarTitle">Visão geral</h2>
         <div class="topbar-actions">
-          <span class="role-badge {{ current_user.role }}">{{ "Administrador" if is_admin else "Leitor" }}</span>
           <span class="sync-label" id="lastSync">Aguardando atualização</span>
           <button class="ghost-btn" id="refreshBtn" type="button">Atualizar</button>
           <a class="topbar-profile" href="{{ url_for('profile_page') }}" data-profile-link title="Meu perfil" hidden>
@@ -87,409 +66,166 @@
       </header>
 
       <section class="view active" id="dashboard">
-        <div class="hero-card">
-          <div class="hero-content">
-            <p class="hero-tag">Resumo ao vivo</p>
-            <h3>Operação Kokusai</h3>
-            <p class="hero-copy">Movimentações, compromissos e metas em uma leitura rápida.</p>
-            <div class="access-note {{ current_user.role }}">
-              {{ "Você está com permissão total para registrar e consultar movimentações." if is_admin else "Você está em modo somente leitura. Os registros podem ser consultados, mas não alterados." }}
-            </div>
-          </div>
-          <span class="hanko" aria-hidden="true">国際</span>
-        </div>
-
-        <div class="stats-grid stats-grid-3">
+        <div class="stats-grid dash-stats">
           <article class="stat-card">
-            <p>Total compras</p>
-            <strong id="statCompras">0</strong>
-            <span>registros</span>
-          </article>
-          <article class="stat-card">
-            <p>Total vendas</p>
-            <strong id="statVendas">0</strong>
-            <span>registros</span>
-          </article>
-          <article class="stat-card">
-            <p>Total encomendas</p>
-            <strong id="statEncomendas">0</strong>
-            <span>registros</span>
-          </article>
-          <article class="stat-card accent-card">
-            <p>Valor compras</p>
-            <strong id="statValorCompras">R$ 0,00</strong>
-            <span>movimentado</span>
-          </article>
-          <article class="stat-card accent-card">
-            <p>Valor vendas</p>
+            <p>Vendido</p>
             <strong id="statValorVendas">R$ 0,00</strong>
-            <span>movimentado</span>
+            <span id="statVendas">0 vendas</span>
+          </article>
+          <article class="stat-card">
+            <p>Comprado</p>
+            <strong id="statValorCompras">R$ 0,00</strong>
+            <span id="statCompras">0 compras</span>
           </article>
           <article class="stat-card accent-card">
-            <p>Valor encomendas</p>
+            <p>Saldo</p>
+            <strong id="statSaldo">R$ 0,00</strong>
+            <span>vendido − comprado</span>
+          </article>
+          <article class="stat-card">
+            <p>Encomendas abertas</p>
             <strong id="statValorEncomendas">R$ 0,00</strong>
-            <span>movimentado</span>
+            <span id="statEncomendas">0 pendentes</span>
           </article>
-          <article class="stat-card meta-card">
-            <p>Metas pagas</p>
-            <strong id="statMetasPagas">0</strong>
-            <span>confirmadas com SIM</span>
-          </article>
-          <article class="stat-card meta-card">
-            <p>Metas pendentes</p>
-            <strong id="statMetasPendentes">0</strong>
-            <span>marcadas como NÃO</span>
-          </article>
+        </div>
+
+        <div class="dash-grid">
+          <section class="panel-card">
+            <div class="panel-head">
+              <h3>Próximas entregas</h3>
+              <button type="button" class="ghost-btn compact-btn" data-goto="encomendas">Ver encomendas</button>
+            </div>
+            <ul class="dash-list" id="dashEncomendas"><li class="dash-empty">Carregando...</li></ul>
+          </section>
+          {% if is_admin %}
+          <section class="panel-card">
+            <div class="panel-head">
+              <h3>Metas da semana</h3>
+              <button type="button" class="ghost-btn compact-btn" data-goto="metas">Abrir metas</button>
+            </div>
+            <div class="dash-metas">
+              <div><strong id="statMetasPagas">0</strong><span>pagas</span></div>
+              <div><strong id="statMetasPendentes">0</strong><span>a revisar</span></div>
+            </div>
+          </section>
+          {% endif %}
         </div>
       </section>
 
-      <section class="view" id="compras">
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Módulo de compras</p>
-            <h3>Registrar e consultar compras</h3>
-          </div>
-          <p>Preencha os dados da compra e acompanhe o histórico atualizado ao lado.</p>
+      <section class="view" id="movimentacoes">
+        <div class="mov-totals">
+          <div><span>Vendido</span><strong id="movTotalVendas">R$ 0,00</strong></div>
+          <div><span>Comprado</span><strong id="movTotalCompras">R$ 0,00</strong></div>
+          <div><span>Saldo</span><strong id="movSaldo">R$ 0,00</strong></div>
         </div>
 
-        <div class="section-grid">
-          <section class="panel-card disclosure-panel" id="compraEntryPanel" data-disclosure-panel data-disclosure-label="Registrar compra">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Nova compra</p>
-                <h3>Dados da compra</h3>
-              </div>
-            </div>
-            {% if is_admin %}
-
-            <form id="compraForm" class="form-grid">
-              <div class="field">
-                <label for="produto">Produto</label>
-                <input id="produto" placeholder="Ex.: L85" required />
-              </div>
-
-              <div class="field">
-                <label for="quem_pediu">Quem pediu</label>
-                <input id="quem_pediu" list="familiasDatalist" placeholder="Nome ou facção" required />
-              </div>
-
-              <div class="field field-full">
-                <label for="c_familia_id">Família fornecedora (opcional)</label>
-                <select id="c_familia_id">
-                  <option value="">Fornecedor sem família cadastrada</option>
-                </select>
-                <small class="field-help">Ao selecionar uma família, o responsável pelo contato aparece abaixo e o mercado é validado.</small>
-              </div>
-
-              <div class="family-selection-summary field-full" id="c_family_summary" hidden></div>
-
-              <div class="field field-full" id="c_vendedor_manual_field">
-                <label for="quem_vendeu">Quem vendeu</label>
-                <input id="quem_vendeu" placeholder="Fornecedor ou responsável pela venda" required />
-              </div>
-
-              <div class="field">
-                <label for="valor_unitario">Valor unitário base</label>
-                <input id="valor_unitario" type="number" min="0" step="0.01" placeholder="0,00" required />
-              </div>
-
-              <div class="field">
-                <label for="quantidade">Quantidade</label>
-                <input id="quantidade" type="number" min="1" placeholder="1" required />
-              </div>
-
-              <div class="field">
-                <label for="c_tipo_dinheiro">Tipo de dinheiro</label>
-                <select id="c_tipo_dinheiro" required>
-                  <option value="Dinheiro limpo">Dinheiro limpo</option>
-                  <option value="Dinheiro sujo">Dinheiro sujo (porcentagem variável)</option>
-                </select>
-              </div>
-
-              <div class="field dirty-percentage-field" id="c_percentual_field" hidden>
-                <label for="c_percentual_dinheiro_sujo">Acréscimo do dinheiro sujo</label>
-                <div class="percentage-input-wrap">
-                  <input id="c_percentual_dinheiro_sujo" type="number" min="1" max="30" step="0.01" value="30" inputmode="decimal" />
-                  <span>%</span>
-                </div>
-                <small class="field-help">Escolha entre 1% e 30%. Ex.: 20 adiciona 20% ao valor base.</small>
-              </div>
-
-              <div class="field field-full">
-                <label for="observacao">Justificativa (opcional)</label>
-                <textarea id="observacao" placeholder="Ex.: compra para produção, reposição ou outra necessidade"></textarea>
-              </div>
-
-              <div class="calc-box money-calc-box">
-                <div><span>Total calculado</span><small id="previewCompraDetalhe">Dinheiro limpo — sem acréscimo</small></div>
-                <strong id="previewTotal">R$ 0,00</strong>
-              </div>
-
-              <div class="form-actions">
-                <button type="submit" class="primary-btn">Salvar compra</button>
-              </div>
-            </form>
-
-            <div class="feedback" id="formFeedback">Aguardando envio.</div>
-            {% else %}
-            <div class="readonly-card">
-              <span class="readonly-icon">🔒</span>
-              <h4>Modo somente leitura</h4>
-              <p>Seu usuário pode visualizar o histórico e os totais de compras, mas não pode salvar novos registros.</p>
-            </div>
-            {% endif %}
-          </section>
-
-          <section class="panel-card table-card">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Histórico</p>
-                <h3>Compras registradas</h3>
-              </div>
-            </div>
-
-            <div class="table-wrap">
-              <table class="responsive-table">
-                <thead>
-                  <tr>
-                    <th>Data</th>
-                    <th>Produto</th>
-                    <th>Quem pediu</th>
-                    <th>Quem vendeu</th>
-                    <th>Qtd</th>
-                    <th>Pagamento</th>
-                    <th>Total</th>
-                    <th>Justificativa</th>
-                    {% if is_admin %}<th>Ações</th>{% endif %}
-                  </tr>
-                </thead>
-                <tbody id="comprasTable"></tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      </section>
-
-      <section class="view" id="vendas">
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Módulo de vendas</p>
-            <h3>Registrar e consultar vendas</h3>
-          </div>
-          <p>Controle quem comprou, quem vendeu, quantidade e valor total de cada saída.</p>
-        </div>
-
-        <div class="section-grid">
-          <section class="panel-card disclosure-panel" id="vendaEntryPanel" data-disclosure-panel data-disclosure-label="Registrar venda">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Nova venda</p>
-                <h3>Dados da venda</h3>
-              </div>
-            </div>
-            {% if is_admin %}
-
-            <form id="vendaForm" class="form-grid">
-              <div class="field">
-                <label for="v_produto">Produto</label>
-                <input id="v_produto" placeholder="Ex.: Munição" required />
-                <div class="quick-products" id="v_quick_products" hidden aria-label="Atalhos de produtos"></div>
-              </div>
-
-              <div class="field">
-                <label for="v_familia_id">Família / gangue</label>
-                <select id="v_familia_id">
-                  <option value="">Sem família cadastrada</option>
-                </select>
-                <small class="field-help">Selecione uma família para contabilizar a venda no ranking mensal.</small>
-              </div>
-
-              <div class="family-selection-summary field-full" id="v_family_summary" hidden></div>
-
-              <div class="field field-full" id="v_comprador_manual_field">
-                <label for="quem_compra">Quem compra</label>
-                <input id="quem_compra" list="familiasDatalist" placeholder="Comprador avulso" required />
-                <small class="field-help">Use este campo somente quando o comprador não estiver cadastrado como família.</small>
-              </div>
-
-              <div class="field">
-                <label for="quem_vende">Quem vende</label>
-                <input id="quem_vende" placeholder="Vendedor" required />
-              </div>
-
-              <div class="field">
-                <label for="v_valor_unitario">Valor unitário base</label>
-                <input id="v_valor_unitario" type="number" min="0" step="0.01" placeholder="0,00" required />
-              </div>
-
-              <div class="field">
-                <label for="v_quantidade">Quantidade</label>
-                <input id="v_quantidade" type="number" min="1" placeholder="1" required />
-              </div>
-
-              <div class="field">
-                <label for="v_tipo_dinheiro">Tipo de dinheiro</label>
-                <select id="v_tipo_dinheiro" required>
-                  <option value="Dinheiro limpo">Dinheiro limpo</option>
-                  <option value="Dinheiro sujo">Dinheiro sujo (porcentagem variável)</option>
-                </select>
-              </div>
-
-              <div class="field dirty-percentage-field" id="v_percentual_field" hidden>
-                <label for="v_percentual_dinheiro_sujo">Acréscimo do dinheiro sujo</label>
-                <div class="percentage-input-wrap">
-                  <input id="v_percentual_dinheiro_sujo" type="number" min="1" max="30" step="0.01" value="30" inputmode="decimal" />
-                  <span>%</span>
-                </div>
-                <small class="field-help">Escolha entre 1% e 30%, conforme o combinado com a gangue.</small>
-              </div>
-
-              <div class="field field-full">
-                <label for="v_observacao">Observação</label>
-                <textarea id="v_observacao" placeholder="Informações extras, se necessário"></textarea>
-              </div>
-
-              <div class="calc-box money-calc-box">
-                <div><span>Total calculado</span><small id="previewVendaDetalhe">Dinheiro limpo — sem acréscimo</small></div>
-                <strong id="previewVendaTotal">R$ 0,00</strong>
-              </div>
-
-              <div class="form-actions">
-                <button type="submit" class="primary-btn">Salvar venda</button>
-              </div>
-            </form>
-
-            <div class="feedback" id="vendaFeedback">Aguardando envio.</div>
-            {% else %}
-            <div class="readonly-card">
-              <span class="readonly-icon">🔒</span>
-              <h4>Modo somente leitura</h4>
-              <p>Seu usuário pode visualizar o histórico e os totais de vendas, mas não pode salvar novos registros.</p>
-            </div>
-            {% endif %}
-          </section>
-
-          <section class="panel-card table-card">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Histórico</p>
-                <h3>Vendas registradas</h3>
-              </div>
-            </div>
-
-            <div class="table-wrap">
-              <table class="responsive-table">
-                <thead>
-                  <tr>
-                    <th>Data</th>
-                    <th>Produto</th>
-                    <th>Quem compra</th>
-                    <th>Quem vende</th>
-                    <th>Qtd</th>
-                    <th>Pagamento</th>
-                    <th>Total</th>
-                  </tr>
-                </thead>
-                <tbody id="vendasTable"></tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      </section>
-
-      <section class="view" id="relatorios">
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Desempenho comercial</p>
-            <h3>Relatório mensal por gangue</h3>
-          </div>
-          <p>Veja quem mais comprou da Kokusai, quanto gastou e quantas encomendas foram concluídas ou ainda estão pendentes.</p>
-        </div>
-
-        <section class="panel-card report-filter-card">
-          <div class="report-filter-copy">
-            <p class="panel-kicker">Período do relatório</p>
-            <h3 id="relatorioTitulo">Ranking do mês</h3>
-            <p>O valor gasto considera somente vendas concluídas. Encomendas abertas ficam separadas como valor pendente.</p>
-          </div>
-          <div class="report-filter-actions">
-            <div class="field">
-              <label for="relatorioMes">Mês</label>
-              <input id="relatorioMes" type="month" />
-            </div>
-            <button type="button" class="primary-btn" id="relatorioGerarBtn">Gerar relatório</button>
-            <button type="button" class="ghost-btn" id="relatorioDownloadBtn" disabled>Baixar TXT</button>
-          </div>
-          <div class="feedback report-feedback" id="relatorioFeedback">Escolha o mês para gerar o ranking.</div>
-        </section>
-
-        <div class="report-stats-grid">
-          <article class="stat-card report-stat-card">
-            <p>Gangues no ranking</p>
-            <strong id="relatorioGangues">0</strong>
-            <span>com vendas ou encomendas no mês</span>
-          </article>
-          <article class="stat-card report-stat-card report-stat-highlight">
-            <p>Total gasto</p>
-            <strong id="relatorioTotalGasto">R$ 0,00</strong>
-            <span>somente vendas concluídas</span>
-          </article>
-          <article class="stat-card report-stat-card">
-            <p>Compras concluídas</p>
-            <strong id="relatorioCompras">0</strong>
-            <span>vendas diretas + encomendas entregues</span>
-          </article>
-          <article class="stat-card report-stat-card">
-            <p>Encomendas pendentes</p>
-            <strong id="relatorioEncomendasPendentes">0</strong>
-            <span id="relatorioValorPendente">R$ 0,00 em aberto</span>
-          </article>
-          <article class="stat-card report-stat-card report-stat-warning">
-            <p>Vendas sem família</p>
-            <strong id="relatorioSemFamilia">0</strong>
-            <span id="relatorioValorSemFamilia">R$ 0,00 fora do ranking</span>
-          </article>
-        </div>
-
-        <section class="report-podium" id="relatorioPodio" aria-label="As três gangues que mais gastaram"></section>
-
-        <section class="panel-card table-card disclosure-panel" id="reportRankingPanel" data-disclosure-panel data-disclosure-label="Ver ranking completo">
+        {% if is_admin %}
+        <section class="panel-card disclosure-panel" id="movEntryPanel" data-disclosure-panel data-disclosure-label="Novo registro">
           <div class="panel-head">
-            <div>
-              <p class="panel-kicker">Ranking completo</p>
-              <h3>Compras e encomendas por gangue</h3>
+            <div class="mov-type-toggle" role="group" aria-label="Tipo de registro">
+              <button type="button" class="mov-type-btn active" data-mov-type="venda" aria-pressed="true">Venda</button>
+              <button type="button" class="mov-type-btn" data-mov-type="compra" aria-pressed="false">Compra</button>
             </div>
           </div>
-          <div class="table-wrap report-table-wrap">
-            <table class="responsive-table report-table">
+
+          <form id="movForm" class="form-grid" data-mov-type="venda">
+            <div class="field field-full">
+              <label for="m_produto">Produto</label>
+              <input id="m_produto" maxlength="120" placeholder="Ex.: L85" required />
+              <div class="quick-products" id="m_quick_products" hidden aria-label="Produtos do catálogo"></div>
+            </div>
+
+            <div class="field">
+              <label for="m_familia_id" id="m_familia_label">Família que comprou</label>
+              <select id="m_familia_id">
+                <option value="">Sem família (avulso)</option>
+              </select>
+            </div>
+
+            <div class="field" id="m_avulso_field">
+              <label for="m_avulso" id="m_avulso_label">Quem comprou</label>
+              <input id="m_avulso" maxlength="120" list="familiasDatalist" placeholder="Nome de quem comprou" required />
+            </div>
+
+            <div class="field">
+              <label for="m_responsavel" id="m_responsavel_label">Quem vendeu (Kokusai)</label>
+              <input id="m_responsavel" maxlength="120" placeholder="Seu nome" required />
+            </div>
+
+            <div class="field">
+              <label for="m_quantidade">Quantidade</label>
+              <input id="m_quantidade" type="number" min="1" step="1" placeholder="1" required />
+            </div>
+
+            <div class="field">
+              <label for="m_valor_unitario">Valor unitário</label>
+              <input id="m_valor_unitario" type="number" min="0" step="0.01" placeholder="0,00" required />
+            </div>
+
+            <div class="field">
+              <label for="m_tipo_dinheiro">Pagamento</label>
+              <select id="m_tipo_dinheiro" required>
+                <option value="Dinheiro limpo">Dinheiro limpo</option>
+                <option value="Dinheiro sujo">Dinheiro sujo</option>
+              </select>
+            </div>
+
+            <div class="field dirty-percentage-field" id="m_percentual_field" hidden>
+              <label for="m_percentual_dinheiro_sujo">Acréscimo (1% a 30%)</label>
+              <div class="percentage-input-wrap">
+                <input id="m_percentual_dinheiro_sujo" type="number" min="1" max="30" step="0.01" value="30" inputmode="decimal" />
+                <span>%</span>
+              </div>
+            </div>
+
+            <div class="field field-full">
+              <label for="m_observacao">Observação (opcional)</label>
+              <input id="m_observacao" maxlength="500" placeholder="" />
+            </div>
+
+            <div class="calc-box money-calc-box">
+              <div><span>Total</span><small id="previewMovDetalhe">Dinheiro limpo</small></div>
+              <strong id="previewMovTotal">R$ 0,00</strong>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="primary-btn" id="movSubmitBtn">Salvar venda</button>
+            </div>
+          </form>
+          <div class="feedback" id="movFeedback" hidden></div>
+        </section>
+        {% endif %}
+
+        <section class="panel-card table-card">
+          <div class="panel-head mov-history-head">
+            <h3>Histórico</h3>
+            <div class="order-quick-filters" role="group" aria-label="Filtrar histórico">
+              <button type="button" class="order-filter-chip active" data-mov-filter="all" aria-pressed="true">Tudo</button>
+              <button type="button" class="order-filter-chip" data-mov-filter="venda" aria-pressed="false">Vendas</button>
+              <button type="button" class="order-filter-chip" data-mov-filter="compra" aria-pressed="false">Compras</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="responsive-table mov-table">
               <thead>
                 <tr>
-                  <th>Posição</th>
-                  <th>Gangue</th>
-                  <th>Total gasto</th>
-                  <th>Compras</th>
-                  <th>Encomendas entregues</th>
-                  <th>Encomendas pendentes</th>
-                  <th>Valor pendente</th>
-                  <th>Itens</th>
+                  <th>Data</th>
+                  <th>Tipo</th>
+                  <th>Produto</th>
+                  <th>Com quem</th>
+                  <th>Kokusai</th>
+                  <th>Qtd</th>
+                  <th>Total</th>
+                  {% if is_admin %}<th></th>{% endif %}
                 </tr>
               </thead>
-              <tbody id="relatorioTable">
-                <tr><td colspan="8">Gere um relatório para visualizar o ranking.</td></tr>
-              </tbody>
+              <tbody id="movTable"></tbody>
             </table>
           </div>
         </section>
       </section>
 
       <section class="view" id="encomendas">
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Módulo de encomendas</p>
-            <h3>Registrar e acompanhar entregas</h3>
-          </div>
-          <p>Organize os pedidos pendentes. Ao confirmar uma entrega, o registro sai daqui e entra automaticamente em Vendas.</p>
-        </div>
 
         <div class="section-grid">
           <section class="panel-card disclosure-panel" id="encomendaEntryPanel" data-disclosure-panel data-disclosure-label="Nova encomenda">
@@ -531,14 +267,7 @@
                 <input id="e_quem_negociou" placeholder="Ex.: Dulce e Theo" required />
               </div>
 
-              <div class="field">
-                <label for="e_entregue">Status inicial</label>
-                <select id="e_entregue" required>
-                  <option value="">Selecione</option>
-                  <option value="Não">Pendente — manter em Encomendas</option>
-                  <option value="Sim">Já entregue — registrar direto em Vendas</option>
-                </select>
-              </div>
+              <input type="hidden" id="e_entregue" value="Não" />
 
               <div class="field">
                 <label for="e_tipo_dinheiro">Tipo de dinheiro</label>
@@ -582,13 +311,9 @@
               </div>
             </form>
 
-            <div class="feedback" id="encomendaFeedback">Aguardando envio.</div>
+            <div class="feedback" id="encomendaFeedback" hidden></div>
             {% else %}
-            <div class="readonly-card">
-              <span class="readonly-icon">🔒</span>
-              <h4>Modo somente leitura</h4>
-              <p>Seu usuário pode visualizar o histórico e os totais de encomendas, mas não pode salvar novos registros.</p>
-            </div>
+            <p class="readonly-line">Somente leitura.</p>
             {% endif %}
           </section>
 
@@ -600,53 +325,16 @@
               </div>
             </div>
 
-            <div class="order-filter-panel">
-              <div class="order-filter-top">
-                <div>
-                  <strong>Filtrar e ordenar</strong>
-                  <small>Encontre rapidamente as encomendas que precisam de atenção.</small>
-                </div>
-                <span class="order-filter-count" id="encomendasFilterCount">0 encomendas</span>
-                <button type="button" class="order-advanced-toggle" id="encomendasAdvancedToggle" aria-expanded="false" aria-controls="encomendasAdvancedFilters">Filtros avançados</button>
-              </div>
-
-              <div class="order-filter-grid" id="encomendasAdvancedFilters" hidden>
-                <div class="field order-filter-search">
-                  <label for="encomendasBusca">Buscar</label>
-                  <input id="encomendasBusca" type="search" placeholder="Família, produto ou negociador" />
-                </div>
-                <div class="field">
-                  <label for="encomendasOrdenacao">Ordenar por</label>
-                  <select id="encomendasOrdenacao">
-                    <option value="priority-deadline">Prioridade e prazo</option>
-                    <option value="deadline-asc">Prazo mais próximo</option>
-                    <option value="deadline-desc">Prazo mais distante</option>
-                    <option value="created-desc">Cadastradas recentemente</option>
-                    <option value="created-asc">Cadastradas há mais tempo</option>
-                    <option value="family-asc">Família de A a Z</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="encomendasDataInicio">Entrega de</label>
-                  <input id="encomendasDataInicio" type="date" />
-                </div>
-                <div class="field">
-                  <label for="encomendasDataFim">Entrega até</label>
-                  <input id="encomendasDataFim" type="date" />
-                </div>
-                <button type="button" class="ghost-btn order-filter-clear" id="encomendasLimparFiltros">Limpar filtros</button>
-              </div>
-
+            <div class="order-filter-panel order-filter-compact">
               <div class="order-quick-filters" role="group" aria-label="Filtro rápido de encomendas">
                 <button type="button" class="order-filter-chip active" data-order-filter="all" aria-pressed="true">Todas</button>
                 <button type="button" class="order-filter-chip" data-order-filter="priority" aria-pressed="false">Prioridades</button>
                 <button type="button" class="order-filter-chip" data-order-filter="overdue" aria-pressed="false">Vencidas</button>
-                <button type="button" class="order-filter-chip" data-order-filter="today" aria-pressed="false">Para hoje</button>
-                <button type="button" class="order-filter-chip" data-order-filter="next7" aria-pressed="false">Próximos 7 dias</button>
-                <button type="button" class="order-filter-chip" data-order-filter="undated" aria-pressed="false">Sem data reconhecida</button>
+                <button type="button" class="order-filter-chip" data-order-filter="today" aria-pressed="false">Hoje</button>
               </div>
+              <input id="encomendasBusca" class="order-search" type="search" placeholder="Buscar família, arma ou negociador" aria-label="Buscar encomendas" />
+              <span class="order-filter-count" id="encomendasFilterCount">0 encomendas</span>
             </div>
-
             <div class="table-wrap">
               <table class="responsive-table encomendas-table">
                 <thead>
@@ -672,12 +360,6 @@
 
 
       <section class="view" id="reunioes">
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Agenda estratégica</p>
-            <h3>Reuniões - Kokusai</h3>
-          </div>
-        </div>
 
         <div class="meetings-layout">
           <section class="panel-card meeting-form-card disclosure-panel" id="reuniaoEntryPanel" data-disclosure-panel data-disclosure-label="Agendar reunião">
@@ -723,13 +405,9 @@
                 <button type="button" class="secondary-btn meeting-cancel-edit" id="reuniaoCancelEditBtn" hidden>Cancelar edição</button>
               </div>
             </form>
-            <div class="feedback" id="reuniaoFeedback">Aguardando agendamento.</div>
+            <div class="feedback" id="reuniaoFeedback" hidden></div>
             {% else %}
-            <div class="readonly-card">
-              <span class="readonly-icon">🔒</span>
-              <h4>Agenda em modo leitura</h4>
-              <p>Você pode consultar todas as reuniões, mas apenas administradores podem agendar, editar, finalizar ou cancelar.</p>
-            </div>
+            <p class="readonly-line">Somente leitura.</p>
             {% endif %}
           </section>
 
@@ -751,58 +429,7 @@
       </section>
 
       <section class="view" id="familias">
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Relacionamento externo</p>
-            <h3>Famílias e gangues</h3>
-          </div>
-          <p>Consulte os responsáveis pelo contato, valores negociados, flyers e a situação comercial de cada família.</p>
-        </div>
 
-        <section class="panel-card relationship-operations-card disclosure-panel" id="relationshipOperationsPanel" data-disclosure-panel data-disclosure-label="Ver responsáveis">
-          <div class="panel-head">
-            <div>
-              <p class="panel-kicker">Organização interna</p>
-              <h3>Responsabilidades da operação</h3>
-            </div>
-          </div>
-          <div class="relationship-operations-grid">
-            <article><span>🔐</span><div><small>Controle do baú</small><strong>Kiyotaka</strong></div></article>
-            <article><span>🧪</span><div><small>Abertura e responsabilidade pela deep</small><strong>Lipe</strong></div></article>
-            <article><span>📦</span><div><small>Compra de material e controle de estoque</small><strong>Wanda</strong></div></article>
-          </div>
-        </section>
-
-        {% if is_admin %}
-        <section class="panel-card disclosure-panel season-reset-card" id="seasonResetPanel" data-disclosure-panel data-disclosure-label="Começar nova season">
-          <div class="panel-head">
-            <div>
-              <p class="panel-kicker">Virada de season</p>
-              <h3>Começar nova season</h3>
-            </div>
-          </div>
-          <form id="seasonResetForm" class="form-grid season-reset-form">
-            <p class="field-full season-reset-text">Zera o site para começar a season do zero. Os usuários, senhas e fotos de perfil nunca são apagados. Antes de apagar, cada aba da planilha é copiada para uma aba de backup e as metas vão para um arquivo de backup no Bucket. Desmarque o que quiser manter.</p>
-            <label class="check-line" for="season_familias"><input id="season_familias" type="checkbox" data-season-key="familias" checked /><span>Famílias</span></label>
-            <label class="check-line" for="season_compras"><input id="season_compras" type="checkbox" data-season-key="compras" checked /><span>Compras</span></label>
-            <label class="check-line" for="season_vendas"><input id="season_vendas" type="checkbox" data-season-key="vendas" checked /><span>Vendas</span></label>
-            <label class="check-line" for="season_encomendas"><input id="season_encomendas" type="checkbox" data-season-key="encomendas" checked /><span>Encomendas</span></label>
-            <label class="check-line" for="season_reunioes"><input id="season_reunioes" type="checkbox" data-season-key="reunioes" checked /><span>Reuniões</span></label>
-            <label class="check-line" for="season_metas"><input id="season_metas" type="checkbox" data-season-key="metas" checked /><span>Metas de todas as semanas (os membros continuam)</span></label>
-            <label class="check-line" for="season_bau"><input id="season_bau" type="checkbox" data-season-key="bau" checked /><span>Fotos do Registro Baú (ficam em Arquivadas)</span></label>
-            <label class="check-line" for="season_produtos"><input id="season_produtos" type="checkbox" data-season-key="produtos" /><span>Produtos do catálogo</span></label>
-            <label class="check-line" for="season_crafts"><input id="season_crafts" type="checkbox" data-season-key="crafts" /><span>Crafts cadastrados</span></label>
-            <div class="field field-full">
-              <label for="season_confirmacao">Para confirmar, digite NOVA SEASON</label>
-              <input id="season_confirmacao" autocomplete="off" placeholder="NOVA SEASON" />
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="danger-btn" id="seasonResetBtn" disabled>Começar nova season</button>
-            </div>
-          </form>
-          <div class="feedback" id="seasonResetFeedback">Nada é apagado até você confirmar.</div>
-        </section>
-        {% endif %}
 
         <div class="families-layout">
           <section class="panel-card family-form-card disclosure-panel" id="familiaEntryPanel" data-disclosure-panel data-disclosure-label="Adicionar família">
@@ -866,16 +493,7 @@
                 <label for="f_flyer_file_2">Flyer 2 — enviar imagem</label>
                 <input id="f_flyer_file_2" type="file" accept="image/jpeg,image/jpg,image/png,image/webp,.jpg,.jpeg,.png,.webp" />
               </div>
-              <div class="field">
-                <label for="f_flyer_url">Flyer 1 — link externo alternativo</label>
-                <input id="f_flyer_url" type="url" placeholder="Opcional: https://.../flyer-1.png" />
-              </div>
-              <div class="field">
-                <label for="f_flyer_url_2">Flyer 2 — link externo alternativo</label>
-                <input id="f_flyer_url_2" type="url" placeholder="Opcional: https://.../flyer-2.png" />
-              </div>
               <div class="field field-full">
-                <small class="field-help">Prefira enviar os arquivos: eles serão guardados permanentemente no Bucket e não desaparecerão após atualizações. Os links externos continuam disponíveis como alternativa.</small>
                 <label class="check-line" for="f_flyer_oculto">
                   <input id="f_flyer_oculto" type="checkbox" />
                   <span>Ocultar os flyers atuais</span>
@@ -890,13 +508,9 @@
                 <button type="button" class="secondary-btn family-cancel-edit" id="familiaCancelEditBtn" hidden>Cancelar edição</button>
               </div>
             </form>
-            <div class="feedback" id="familiaFeedback">Cadastre uma família ou edite as informações existentes.</div>
+            <div class="feedback" id="familiaFeedback" hidden></div>
             {% else %}
-            <div class="readonly-card">
-              <span class="readonly-icon">🔒</span>
-              <h4>Famílias em modo leitura</h4>
-              <p>Você pode consultar todas as famílias, os flyers e os valores, mas apenas administradores podem alterar os cadastros.</p>
-            </div>
+            <p class="readonly-line">Somente leitura.</p>
             {% endif %}
           </section>
 
@@ -919,13 +533,6 @@
 
 
       <section class="view" id="produtos">
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Catálogo</p>
-            <h3>Nossos produtos</h3>
-          </div>
-          <p>Produtos que a Kokusai vende nesta season, com preço e foto. Eles aparecem como atalho em Vendas e como itens em Encomendas.</p>
-        </div>
 
         <div class="families-layout">
           <section class="panel-card family-form-card disclosure-panel" id="produtoEntryPanel" data-disclosure-panel data-disclosure-label="Adicionar produto">
@@ -964,13 +571,9 @@
                 <button type="button" class="secondary-btn" id="produtoCancelEditBtn" hidden>Cancelar edição</button>
               </div>
             </form>
-            <div class="feedback" id="produtoFeedback">Cadastre os produtos da season.</div>
+            <div class="feedback" id="produtoFeedback" hidden></div>
             {% else %}
-            <div class="readonly-card">
-              <span class="readonly-icon">🔒</span>
-              <h4>Produtos em modo leitura</h4>
-              <p>Somente o usuário kokusai cadastra e altera os produtos.</p>
-            </div>
+            <p class="readonly-line">Somente leitura.</p>
             {% endif %}
           </section>
 
@@ -988,17 +591,40 @@
             <div id="produtosGrid" class="families-grid"></div>
           </section>
         </div>
+        {% if is_admin %}
+        <section class="panel-card disclosure-panel season-reset-card" id="seasonResetPanel" data-disclosure-panel data-disclosure-label="Começar nova season">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Virada de season</p>
+              <h3>Começar nova season</h3>
+            </div>
+          </div>
+          <form id="seasonResetForm" class="form-grid season-reset-form">
+            <p class="field-full season-reset-text">Zera o site para começar a season do zero. Os usuários, senhas e fotos de perfil nunca são apagados. Antes de apagar, cada aba da planilha é copiada para uma aba de backup e as metas vão para um arquivo de backup no Bucket. Desmarque o que quiser manter.</p>
+            <label class="check-line" for="season_familias"><input id="season_familias" type="checkbox" data-season-key="familias" checked /><span>Famílias</span></label>
+            <label class="check-line" for="season_compras"><input id="season_compras" type="checkbox" data-season-key="compras" checked /><span>Compras</span></label>
+            <label class="check-line" for="season_vendas"><input id="season_vendas" type="checkbox" data-season-key="vendas" checked /><span>Vendas</span></label>
+            <label class="check-line" for="season_encomendas"><input id="season_encomendas" type="checkbox" data-season-key="encomendas" checked /><span>Encomendas</span></label>
+            <label class="check-line" for="season_reunioes"><input id="season_reunioes" type="checkbox" data-season-key="reunioes" checked /><span>Reuniões</span></label>
+            <label class="check-line" for="season_metas"><input id="season_metas" type="checkbox" data-season-key="metas" checked /><span>Metas de todas as semanas (os membros continuam)</span></label>
+            <label class="check-line" for="season_bau"><input id="season_bau" type="checkbox" data-season-key="bau" checked /><span>Fotos do Registro Baú (ficam em Arquivadas)</span></label>
+            <label class="check-line" for="season_produtos"><input id="season_produtos" type="checkbox" data-season-key="produtos" /><span>Produtos do catálogo</span></label>
+            <label class="check-line" for="season_crafts"><input id="season_crafts" type="checkbox" data-season-key="crafts" /><span>Crafts cadastrados</span></label>
+            <div class="field field-full">
+              <label for="season_confirmacao">Para confirmar, digite NOVA SEASON</label>
+              <input id="season_confirmacao" autocomplete="off" placeholder="NOVA SEASON" />
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="danger-btn" id="seasonResetBtn" disabled>Começar nova season</button>
+            </div>
+          </form>
+          <div class="feedback" id="seasonResetFeedback" hidden></div>
+        </section>
+        {% endif %}
       </section>
 
       {% if is_admin %}
       <section class="view" id="metas">
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Salas de Meta</p>
-            <h3>Controle semanal por pessoa</h3>
-          </div>
-          <p>Os comprovantes são enviados de sexta até quarta às 23:59. Na quinta-feira, o admin confere todos, marca quem pagou e finaliza a semana.</p>
-        </div>
 
         <section class="panel-card meta-admin-summary-card">
           <div class="meta-admin-summary-head">
@@ -1021,7 +647,7 @@
             </div>
             <button type="button" class="primary-btn" id="finalizeMetaWeekBtn" disabled>Finalizar semana e baixar TXT</button>
           </div>
-          <div class="feedback" id="metasFeedback">Selecione uma sala para conferir os comprovantes da semana.</div>
+          <div class="feedback" id="metasFeedback" hidden></div>
         </section>
 
         <section class="panel-card disclosure-panel" id="metaMembersPanel" data-disclosure-panel data-disclosure-label="Gerenciar membros">
@@ -1061,7 +687,7 @@
             </div>
             <small>Esta senha aparece só agora e não fica salva em lugar nenhum. Passe para a pessoa e peça para trocar no perfil.</small>
           </div>
-          <div class="feedback" id="memberAdminFeedback" role="status"></div>
+          <div class="feedback" id="memberAdminFeedback" role="status" hidden></div>
         </section>
 
         <div class="meta-admin-layout">
@@ -1087,11 +713,7 @@
               <p>Clique no nome de uma pessoa para ver as fotos e o histórico semanal dela.</p>
             </div>
             {% if not is_admin %}
-            <div class="readonly-card compact-readonly">
-              <span class="readonly-icon">🔒</span>
-              <h4>Modo somente leitura</h4>
-              <p>Você pode conferir as salas e as fotos, mas somente o administrador pode alterar o status do pagamento.</p>
-            </div>
+            <p class="readonly-line">Somente leitura.</p>
             {% endif %}
           </section>
         </div>
@@ -1099,13 +721,6 @@
       {% endif %}
 
       <section class="view" id="registro-bau">
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Registro Baú</p>
-            <h3>Fotos do baú guardadas para consulta</h3>
-          </div>
-          <p>Envie prints do baú com uma legenda opcional. As fotos ficam arquivadas e podem ser consultadas por mês sempre que for preciso.</p>
-        </div>
 
         {% if is_admin %}
         <section class="panel-card bau-upload-card">
@@ -1138,7 +753,7 @@
             <span><strong id="bauSelectedCounter">Nenhuma foto selecionada</strong></span>
             <button class="primary-btn" type="button" id="bauUploadBtn" disabled>Enviar fotos</button>
           </div>
-          <div class="feedback" id="bauFeedback">Aguardando envio.</div>
+          <div class="feedback" id="bauFeedback" hidden></div>
         </section>
         {% endif %}
 
@@ -1163,13 +778,6 @@
       </section>
 
       <section class="view" id="craft">
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Módulo de craft</p>
-            <h3>Crafts e calculadora</h3>
-          </div>
-          <p>Cadastre os crafts da season com seus materiais. Depois é só dizer quanto quer fazer: o site soma os materiais, o que falta e o custo.</p>
-        </div>
 
         {% if is_admin %}
         <section class="panel-card disclosure-panel" id="craftRecipeFormPanel" data-disclosure-panel data-disclosure-label="Adicionar craft">
@@ -1207,7 +815,7 @@
               <button type="button" class="secondary-btn" id="receitaCancelEditBtn" hidden>Cancelar edição</button>
             </div>
           </form>
-          <div class="feedback" id="receitaFeedback">Cadastre um craft para usar na calculadora.</div>
+          <div class="feedback" id="receitaFeedback" hidden></div>
         </section>
         {% endif %}
 
@@ -1237,13 +845,9 @@
               </div>
             </form>
 
-            <div class="feedback" id="craftFeedback">Informe uma quantidade para calcular os materiais.</div>
+            <div class="feedback" id="craftFeedback" hidden></div>
             {% else %}
-            <div class="readonly-card">
-              <span class="readonly-icon">🔒</span>
-              <h4>Modo somente leitura</h4>
-              <p>Seu usuário pode visualizar os crafts, mas não pode montar cálculos.</p>
-            </div>
+            <p class="readonly-line">Somente leitura.</p>
             {% endif %}
           </section>
 
@@ -1332,6 +936,6 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/account.js') }}?v=20261007-kiyotaka"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261126-season-zerada"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261201-limpo"></script>
 </body>
 </html>

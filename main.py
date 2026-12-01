@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.11.26-season-zerada"
+APP_RELEASE = "2026.12.01-visual-limpo"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -796,6 +796,89 @@ def apply_member_seed_password(cursor, user_id, env_hash, now_text):
         )
 
 
+# Catálogo da season de dezembro/2026 (receitas tiradas dos prints do jogo enviados pelo Junior).
+# Entra uma única vez por banco: a chave fica em catalogo_seeds. Depois disso o kokusai edita,
+# apaga ou arquiva pelo site e um novo deploy não recria nada. Nomes que já existem são pulados.
+# "Real Sujo" entra como material com custo 1, assim a calculadora soma o dinheiro sujo gasto.
+CATALOG_SEED_KEY = "2026-12-armas"
+CATALOG_SEED_WEAPONS = [
+    ("AK-103", "rifle", [("Fios de Cobre", 2), ("Real Sujo", 2000), ("Peças de Arma Média", 1), ("Mola de Metal", 2),
+                         ("Tubo de Plástico", 2), ("Parafusos Pequenos", 2), ("Mecanismo de Gatilho", 1)]),
+    ("FN Five Seven", "pistola", [("Real Sujo", 2000), ("Peças de Arma Leve", 1), ("Empunhadura de Pistola", 1),
+                                  ("Parafusos Pequenos", 1), ("Gatilho", 1), ("Caixa de Aperfeiçoamento: Pistola", 1)]),
+    ("G36C", "rifle", [("Receptor Inferior Usinado", 1), ("Fios de Cobre", 5), ("Real Sujo", 5000), ("Peças de Arma Pesada", 1),
+                       ("Mola de Metal", 5), ("Tubo de Plástico", 5), ("Parafusos Pequenos", 5), ("Mecanismo de Gatilho", 1)]),
+    ("M1911", "pistola", [("Real Sujo", 1000), ("Peças de Arma Leve", 1), ("Sucata de Metal", 100), ("Gatilho", 1)]),
+    ("M1922", "pistola", [("Real Sujo", 500), ("Peças de Arma Leve", 1), ("Sucata de Metal", 50)]),
+    ("Scar-H", "rifle", [("Receptor Inferior Usinado", 1), ("Fios de Cobre", 12), ("Real Sujo", 15000), ("Peças de Arma Pesada", 3),
+                         ("Receptor Inferior", 1), ("Tubo de Plástico", 12), ("Parafusos Pequenos", 12), ("Mecanismo de Gatilho", 1)]),
+    ("Sig Sauer", "rifle", [("Receptor Inferior Usinado", 1), ("Fios de Cobre", 8), ("Real Sujo", 10000), ("Peças de Arma Pesada", 1),
+                            ("Receptor Inferior", 1), ("Peças de Arma Média", 1), ("Tubo de Plástico", 8), ("Parafusos Pequenos", 8),
+                            ("Mecanismo de Gatilho", 1)]),
+    ("Tar-21", "rifle", [("Receptor Inferior Usinado", 1), ("Fios de Cobre", 3), ("Real Sujo", 3000), ("Peças de Arma Pesada", 1),
+                         ("Receptor Inferior", 1), ("Mola de Metal", 3), ("Tubo de Plástico", 3), ("Parafusos Pequenos", 3)]),
+]
+# Attachments: só craft, não são vendidos (não entram em Produtos/Encomendas).
+CATALOG_SEED_ATTACHMENTS = [
+    ("Empunhadura", [("Real Sujo", 50), ("Plástico", 15), ("Borracha", 15), ("Fita Adesiva", 3)]),
+    ("Lanterna Tática", [("Bateria AA", 1), ("Real Sujo", 50), ("Vidro", 10), ("Fita Isolante", 1), ("Plástico", 10)]),
+    ("Mira Holográfica", [("Bateria AA+", 1), ("Real Sujo", 50), ("Vidro", 10), ("Plástico", 10), ("Fita Adesiva", 1)]),
+    ("Pente Estendido", [("Alumínio", 4), ("Real Sujo", 50), ("Componentes Eletrônicos", 1), ("Fita Isolante", 2),
+                         ("Plástico", 4), ("Borracha", 7), ("Fita Adesiva", 2)]),
+    ("Silenciador", [("Cobre", 1), ("Real Sujo", 50), ("Componentes Eletrônicos", 1), ("Garrafa Vazia", 1), ("Fita Isolante", 1),
+                     ("Plástico", 1), ("Fita Adesiva", 1), ("Pasta de Dente", 2)]),
+]
+WEAPON_DESCRIPTIONS = {"rifle": "Arma · munição de rifle", "pistola": "Arma · munição de pistola"}
+
+
+def apply_catalog_seed(cursor, now_text):
+    cursor.execute(meta_sql("SELECT chave FROM catalogo_seeds WHERE chave = ?"), (CATALOG_SEED_KEY,))
+    if cursor.fetchone():
+        return []
+
+    def existing_names(table):
+        cursor.execute(meta_sql(f"SELECT nome FROM {table} WHERE arquivado = 0"))
+        return {normalized_lookup_key(row[0]) for row in cursor.fetchall()}
+
+    def materials_json(items):
+        return json.dumps(
+            [{"nome": nome, "quantidade": qtd, "custo_unitario": 1.0 if nome == "Real Sujo" else 0.0} for nome, qtd in items],
+            ensure_ascii=False,
+        )
+
+    added = []
+    crafts = existing_names("craft_receitas")
+    produtos = existing_names("produtos")
+    recipes = [(nome, WEAPON_DESCRIPTIONS[tipo], mats) for nome, tipo, mats in CATALOG_SEED_WEAPONS]
+    recipes += [(nome, "Attachment · só craft, não é vendido", mats) for nome, mats in CATALOG_SEED_ATTACHMENTS]
+    for nome, descricao, mats in recipes:
+        if normalized_lookup_key(nome) in crafts:
+            continue
+        cursor.execute(
+            meta_sql(
+                "INSERT INTO craft_receitas (id, nome, descricao, rende, materiais_json, created_at, updated_at) "
+                "VALUES (?, ?, ?, 1, ?, ?, ?)"
+            ),
+            (f"CRAFT-{uuid.uuid4().hex[:16].upper()}", nome, descricao, materials_json(mats), now_text, now_text),
+        )
+        added.append(f"craft {nome}")
+    for nome, tipo, _ in CATALOG_SEED_WEAPONS:
+        if normalized_lookup_key(nome) in produtos:
+            continue
+        cursor.execute(
+            meta_sql(
+                "INSERT INTO produtos (id, nome, preco, descricao, ativo, created_at, updated_at) VALUES (?, ?, 0, ?, 1, ?, ?)"
+            ),
+            (f"PROD-{uuid.uuid4().hex[:16].upper()}", nome, WEAPON_DESCRIPTIONS[tipo], now_text, now_text),
+        )
+        added.append(f"produto {nome}")
+    cursor.execute(
+        meta_sql("INSERT INTO catalogo_seeds (chave, aplicado_em) VALUES (?, ?)"),
+        (CATALOG_SEED_KEY, now_text),
+    )
+    return added
+
+
 def ensure_meta_database_ready():
     global _meta_db_ready
     if _meta_db_ready:
@@ -928,6 +1011,12 @@ def ensure_meta_database_ready():
                     FOREIGN KEY(user_id) REFERENCES meta_users(id)
                 )
                 """,
+                """
+                CREATE TABLE IF NOT EXISTS catalogo_seeds (
+                    chave TEXT PRIMARY KEY,
+                    aplicado_em TEXT NOT NULL
+                )
+                """,
             ]
             for statement in statements:
                 cursor.execute(statement)
@@ -966,6 +1055,7 @@ def ensure_meta_database_ready():
             member_changes = apply_member_data_migrations(cursor, created_at)
             migrated_weeks = migrate_legacy_meta_weeks(connection)
             repaired_photos = repair_meta_photo_week_assignments(connection)
+            catalog_added = apply_catalog_seed(cursor, created_at)
             connection.commit()
             _meta_db_ready = True
             if renamed_usernames:
@@ -976,6 +1066,8 @@ def ensure_meta_database_ready():
                 log_info(f"Semanas antigas de meta migradas para sexta–quarta: {migrated_weeks}")
             if repaired_photos:
                 log_info(f"Fotos de meta reassociadas à semana correta: {repaired_photos}")
+            if catalog_added:
+                log_info(f"Catálogo da season cadastrado: {', '.join(catalog_added)}")
         except Exception:
             connection.rollback()
             raise

@@ -3,18 +3,17 @@ const views = document.querySelectorAll(".view");
 const canWrite = document.body.dataset.canWrite === "true";
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 
-const VIEW_META = {
-  dashboard:{kicker:"Central operacional", title:"Visão geral", subtitle:"Indicadores essenciais da operação."},
-  compras:{kicker:"Movimentações", title:"Compras", subtitle:"Entradas registradas e histórico de fornecedores."},
-  vendas:{kicker:"Movimentações", title:"Vendas", subtitle:"Saídas, clientes e valores movimentados."},
-  encomendas:{kicker:"Operação", title:"Encomendas", subtitle:"Prioridades, prazos e entregas pendentes."},
-  relatorios:{kicker:"Inteligência comercial", title:"Relatórios", subtitle:"Desempenho mensal por família e gangue."},
-  reunioes:{kicker:"Agenda", title:"Reuniões", subtitle:"Compromissos e alinhamentos externos."},
-  familias:{kicker:"Relacionamento", title:"Famílias", subtitle:"Mercados, responsáveis e condições comerciais."},
-  produtos:{kicker:"Catálogo", title:"Produtos", subtitle:"Nossos produtos da season, com preço e foto."},
-  metas:{kicker:"Controle semanal", title:"Salas de Meta", subtitle:"Comprovantes, conferência e fechamento."},
-  "registro-bau":{kicker:"Arquivo", title:"Registro Baú", subtitle:"Fotos do baú guardadas para consulta futura."},
-  craft:{kicker:"Produção", title:"Craft", subtitle:"Crafts da season, materiais, faltas e custos."},
+const VIEW_TITLES = {
+  dashboard:"Visão geral",
+  movimentacoes:"Compras e vendas",
+  encomendas:"Encomendas",
+  relatorios:"Relatórios",
+  reunioes:"Reuniões",
+  familias:"Famílias",
+  produtos:"Produtos",
+  metas:"Salas de Meta",
+  "registro-bau":"Registro Baú",
+  craft:"Craft",
 };
 
 function csrfHeaders(headers = {}){
@@ -24,14 +23,9 @@ function csrfHeaders(headers = {}){
 function activateView(target){
   navLinks.forEach(btn => btn.classList.toggle("active", btn.dataset.target === target));
   views.forEach(view => view.classList.toggle("active", view.id === target));
-  const meta = VIEW_META[target] || VIEW_META.dashboard;
-  const kicker = document.getElementById("topbarKicker");
-  const title = document.getElementById("topbarTitle");
-  const subtitle = document.getElementById("topbarSubtitle");
-  if(kicker) kicker.textContent = meta.kicker;
-  if(title) title.textContent = meta.title;
-  if(subtitle) subtitle.textContent = meta.subtitle;
-  document.title = `${meta.title} | Kokusai`;
+  const title = VIEW_TITLES[target] || VIEW_TITLES.dashboard;
+  setText("topbarTitle", title);
+  document.title = `${title} | Kokusai`;
   window.scrollTo({top:0, behavior:"smooth"});
   // No celular o menu vira uma faixa horizontal: centraliza o item ativo para ele não ficar escondido.
   const nav = document.querySelector(".nav");
@@ -80,26 +74,28 @@ function setDisclosurePanelOpen(panelId, open = true, scroll = false){
 navLinks.forEach(link => {
   link.addEventListener("click", () => activateView(link.dataset.target));
 });
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-goto]");
+  if(button) activateView(button.dataset.goto);
+});
 
 const refreshBtn = document.getElementById("refreshBtn");
-const form = document.getElementById("compraForm");
-const compraFamiliaSelect = document.getElementById("c_familia_id");
-const compraVendedorInput = document.getElementById("quem_vendeu");
-const compraVendedorManualField = document.getElementById("c_vendedor_manual_field");
-const compraFamilySummary = document.getElementById("c_family_summary");
-const vendaForm = document.getElementById("vendaForm");
-const vendaFamiliaSelect = document.getElementById("v_familia_id");
-const vendaFamilySummary = document.getElementById("v_family_summary");
-const vendaCompradorInput = document.getElementById("quem_compra");
-const vendaCompradorManualField = document.getElementById("v_comprador_manual_field");
+const movForm = document.getElementById("movForm");
+const movFamiliaSelect = document.getElementById("m_familia_id");
+const movAvulsoInput = document.getElementById("m_avulso");
+const movAvulsoField = document.getElementById("m_avulso_field");
+const movFeedback = document.getElementById("movFeedback");
+const movTable = document.getElementById("movTable");
+let movTipo = "venda";
+let movFiltro = "all";
+let comprasCache = [];
+let vendasCache = [];
 const encomendaForm = document.getElementById("encomendaForm");
 const encomendaFamiliaSelect = document.getElementById("e_familia_id");
 const encomendaFamilySummary = document.getElementById("e_family_summary");
 const encomendaSubmitBtn = document.getElementById("encomendaSubmitBtn");
 const encomendaCancelEditBtn = document.getElementById("encomendaCancelEditBtn");
 const reuniaoForm = document.getElementById("reuniaoForm");
-const formFeedback = document.getElementById("formFeedback");
-const vendaFeedback = document.getElementById("vendaFeedback");
 const encomendaFeedback = document.getElementById("encomendaFeedback");
 const reuniaoFeedback = document.getElementById("reuniaoFeedback");
 const reuniaoSubmitBtn = document.getElementById("reuniaoSubmitBtn");
@@ -116,8 +112,6 @@ const familiasGrid = document.getElementById("familiasGrid");
 const familiasDatalist = document.getElementById("familiasDatalist");
 let familiaEmEdicaoId = null;
 let familiasCache = [];
-const comprasTable = document.getElementById("comprasTable");
-const vendasTable = document.getElementById("vendasTable");
 const encomendasTable = document.getElementById("encomendasTable");
 const encomendasBusca = document.getElementById("encomendasBusca");
 const encomendasOrdenacao = document.getElementById("encomendasOrdenacao");
@@ -252,6 +246,7 @@ function normalizeFamilyFlyerKey(value){
 function setFeedback(el, msg, isError=false){
   if(!el) return;
   el.textContent = msg;
+  el.hidden = !msg;
   el.classList.toggle("error", isError);
   el.classList.toggle("success", !isError);
 }
@@ -352,31 +347,16 @@ function onInput(id, handler){
   document.getElementById(id)?.addEventListener("input", handler);
 }
 
-onInput("valor_unitario", updatePreviewCompra);
-onInput("quantidade", updatePreviewCompra);
-onInput("c_tipo_dinheiro", updatePreviewCompra);
-onInput("c_percentual_dinheiro_sujo", updatePreviewCompra);
-onInput("v_valor_unitario", updatePreviewVenda);
-onInput("v_quantidade", updatePreviewVenda);
-onInput("v_tipo_dinheiro", updatePreviewVenda);
-onInput("v_percentual_dinheiro_sujo", updatePreviewVenda);
+["m_valor_unitario", "m_quantidade", "m_tipo_dinheiro", "m_percentual_dinheiro_sujo"].forEach(id => onInput(id, updatePreviewMov));
 onInput("e_tipo_dinheiro", updatePreviewEncomenda);
 onInput("e_percentual_dinheiro_sujo", updatePreviewEncomenda);
 
-function updatePreviewCompra(){
-  const valor = Number(inputValue("valor_unitario") || 0);
-  const qtd = Number(inputValue("quantidade") || 0);
-  const moneyType = inputValue("c_tipo_dinheiro");
-  const percentage = syncDirtyPercentageField("c_tipo_dinheiro", "c_percentual_field", "c_percentual_dinheiro_sujo");
-  renderMoneyPreview("previewTotal", "previewCompraDetalhe", valor * qtd, moneyType, percentage);
-}
-
-function updatePreviewVenda(){
-  const valor = Number(inputValue("v_valor_unitario") || 0);
-  const qtd = Number(inputValue("v_quantidade") || 0);
-  const moneyType = inputValue("v_tipo_dinheiro");
-  const percentage = syncDirtyPercentageField("v_tipo_dinheiro", "v_percentual_field", "v_percentual_dinheiro_sujo");
-  renderMoneyPreview("previewVendaTotal", "previewVendaDetalhe", valor * qtd, moneyType, percentage);
+function updatePreviewMov(){
+  const valor = Number(inputValue("m_valor_unitario") || 0);
+  const qtd = Number(inputValue("m_quantidade") || 0);
+  const moneyType = inputValue("m_tipo_dinheiro");
+  const percentage = syncDirtyPercentageField("m_tipo_dinheiro", "m_percentual_field", "m_percentual_dinheiro_sujo");
+  renderMoneyPreview("previewMovTotal", "previewMovDetalhe", valor * qtd, moneyType, percentage);
 }
 
 function familyMarketInfo(family){
@@ -389,8 +369,7 @@ function familyMarketInfo(family){
 
 function familyOptionLabel(family){
   const market = familyMarketInfo(family);
-  const responsible = String(family?.responsavel_contato || "A definir").trim();
-  return `${family?.icone || "🤝"} ${family?.nome || "Família"} — ${responsible} — ${market.label}`;
+  return `${family?.icone || "🤝"} ${family?.nome || "Família"}${market.open ? "" : ` (${market.label.toLowerCase()})`}`;
 }
 
 function renderFamilySelectionSummary(family, container){
@@ -417,34 +396,44 @@ function familyChipHtml(family, fallback = {}){
   return `<span class="order-family-chip ${linked ? "" : "unlinked"}"><span class="order-family-icon">${escapeHtml(icon)}</span><span class="order-family-text"><strong>${escapeHtml(name)}</strong>${responsible ? `<small>Contato: ${escapeHtml(responsible)}</small>` : ""}</span></span>`;
 }
 
-function syncCompraFamilyField(){
-  if(!compraFamiliaSelect || !compraVendedorInput) return;
-  const wasLinked = compraVendedorInput.disabled;
-  const family = familiasCache.find(item => item.id === compraFamiliaSelect.value);
-  const linked = Boolean(family);
-  if(linked) compraVendedorInput.value = family.nome || "";
-  else if(wasLinked) compraVendedorInput.value = "";
-  compraVendedorInput.required = !linked;
-  compraVendedorInput.disabled = linked;
-  if(compraVendedorManualField) compraVendedorManualField.hidden = linked;
-  renderFamilySelectionSummary(family, compraFamilySummary);
+function syncMovFamilyField(){
+  if(!movFamiliaSelect || !movAvulsoInput) return;
+  const linked = Boolean(familiasCache.find(item => item.id === movFamiliaSelect.value));
+  movAvulsoInput.required = !linked;
+  movAvulsoInput.disabled = linked;
+  if(movAvulsoField) movAvulsoField.hidden = linked;
 }
 
-function syncVendaFamilyField(){
-  if(!vendaFamiliaSelect || !vendaCompradorInput) return;
-  const wasLinked = vendaCompradorInput.disabled;
-  const family = familiasCache.find(item => item.id === vendaFamiliaSelect.value);
-  const linked = Boolean(family);
-  if(linked) vendaCompradorInput.value = family.nome || "";
-  else if(wasLinked) vendaCompradorInput.value = "";
-  vendaCompradorInput.required = !linked;
-  vendaCompradorInput.disabled = linked;
-  if(vendaCompradorManualField) vendaCompradorManualField.hidden = linked;
-  renderFamilySelectionSummary(family, vendaFamilySummary);
+const MOV_LABELS = {
+  venda:{familia:"Família que comprou", avulso:"Quem comprou", avulsoPlaceholder:"Nome de quem comprou", responsavel:"Quem vendeu (Kokusai)", submit:"Salvar venda"},
+  compra:{familia:"Família que vendeu", avulso:"Quem vendeu", avulsoPlaceholder:"Nome do fornecedor", responsavel:"Quem pediu (Kokusai)", submit:"Salvar compra"},
+};
+
+function setMovTipo(tipo){
+  movTipo = tipo === "compra" ? "compra" : "venda";
+  const labels = MOV_LABELS[movTipo];
+  document.querySelectorAll("[data-mov-type]").forEach(button => {
+    if(button.tagName !== "BUTTON") return;
+    const active = button.dataset.movType === movTipo;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  if(movForm) movForm.dataset.movType = movTipo;
+  setText("m_familia_label", labels.familia);
+  setText("m_avulso_label", labels.avulso);
+  setText("m_responsavel_label", labels.responsavel);
+  setText("movSubmitBtn", labels.submit);
+  if(movAvulsoInput) movAvulsoInput.placeholder = labels.avulsoPlaceholder;
+  setFeedback(movFeedback, "");
 }
 
-vendaFamiliaSelect?.addEventListener("change", syncVendaFamilyField);
-compraFamiliaSelect?.addEventListener("change", syncCompraFamilyField);
+document.querySelectorAll("button[data-mov-type]").forEach(button => {
+  button.addEventListener("click", () => {
+    setMovTipo(button.dataset.movType);
+    setDisclosurePanelOpen("movEntryPanel", true);
+  });
+});
+movFamiliaSelect?.addEventListener("change", syncMovFamilyField);
 encomendaFamiliaSelect?.addEventListener("change", () => {
   const family = familiasCache.find(item => item.id === encomendaFamiliaSelect.value);
   renderFamilySelectionSummary(family, encomendaFamilySummary);
@@ -701,7 +690,7 @@ function renderEncomendas(){
       <td>${orderPriorityBadge(item, nearestRegularDeadline)}</td>
       <td>${escapeHtml(item.data)}</td>
       <td>${familyChipHtml(family, {nome:familyName, icone:familyIcon, responsavel:familyResponsible, linked})}</td>
-      <td><div class="order-product-cell"><span>${escapeHtml(item.o_que_pediu)}</span>${observationButton}</div></td>
+      <td><div class="order-product-cell">${orderItemsHtml(item)}${observationButton}</div></td>
       <td>${orderDeadlineHtml(item)}</td>
       <td>${personHtml(item.quem_negociou)}</td>
       <td>${moneyTypeBadge(item.tipo_dinheiro, item.percentual_dinheiro_sujo)}</td>
@@ -835,57 +824,38 @@ async function sendPost(url, payload, feedbackEl, loadingMessage, successMessage
   }
 }
 
-form?.addEventListener("submit", async (e) => {
+movForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const selectedFamily = familiasCache.find(item => item.id === inputValue("c_familia_id").trim());
+  const familiaId = inputValue("m_familia_id").trim();
+  const selectedFamily = familiasCache.find(item => item.id === familiaId);
   if(selectedFamily && !familyMarketInfo(selectedFamily).open){
-    setFeedback(formFeedback, `${selectedFamily.nome}: ${familyMarketInfo(selectedFamily).detail}.`, true);
+    setFeedback(movFeedback, `${selectedFamily.nome}: ${familyMarketInfo(selectedFamily).detail}.`, true);
     return;
   }
-  const payload = {
-    produto: inputValue("produto").trim(),
-    quem_pediu: inputValue("quem_pediu").trim(),
-    quem_vendeu: inputValue("quem_vendeu").trim(),
-    familia_id: inputValue("c_familia_id").trim(),
-    valor_unitario: Number(inputValue("valor_unitario")),
-    quantidade: Number(inputValue("quantidade")),
-    tipo_dinheiro: inputValue("c_tipo_dinheiro"),
-    percentual_dinheiro_sujo: dirtyMoneyPercentage(inputValue("c_percentual_dinheiro_sujo")),
-    observacao: inputValue("observacao").trim(),
+  const avulso = inputValue("m_avulso").trim();
+  const responsavel = inputValue("m_responsavel").trim();
+  const common = {
+    produto: inputValue("m_produto").trim(),
+    familia_id: familiaId,
+    valor_unitario: Number(inputValue("m_valor_unitario")),
+    quantidade: Number(inputValue("m_quantidade")),
+    tipo_dinheiro: inputValue("m_tipo_dinheiro"),
+    percentual_dinheiro_sujo: dirtyMoneyPercentage(inputValue("m_percentual_dinheiro_sujo")),
+    observacao: inputValue("m_observacao").trim(),
   };
-
-  const ok = await sendPost("/api/compras", payload, formFeedback, "Salvando compra...", "Compra salva com sucesso.");
+  const isVenda = movTipo === "venda";
+  const payload = isVenda
+    ? {...common, quem_compra: avulso, quem_vende: responsavel}
+    : {...common, quem_vendeu: avulso, quem_pediu: responsavel};
+  const ok = isVenda
+    ? await sendPost("/api/vendas", payload, movFeedback, "Salvando venda...", "Venda salva.")
+    : await sendPost("/api/compras", payload, movFeedback, "Salvando compra...", "Compra salva.");
   if(ok){
-    form.reset();
-    syncCompraFamilyField();
-    updatePreviewCompra();
-  }
-});
-
-vendaForm?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const selectedFamily = familiasCache.find(item => item.id === inputValue("v_familia_id").trim());
-  if(selectedFamily && !familyMarketInfo(selectedFamily).open){
-    setFeedback(vendaFeedback, `${selectedFamily.nome}: ${familyMarketInfo(selectedFamily).detail}.`, true);
-    return;
-  }
-  const payload = {
-    produto: inputValue("v_produto").trim(),
-    familia_id: inputValue("v_familia_id").trim(),
-    quem_compra: inputValue("quem_compra").trim(),
-    quem_vende: inputValue("quem_vende").trim(),
-    valor_unitario: Number(inputValue("v_valor_unitario")),
-    quantidade: Number(inputValue("v_quantidade")),
-    tipo_dinheiro: inputValue("v_tipo_dinheiro"),
-    percentual_dinheiro_sujo: dirtyMoneyPercentage(inputValue("v_percentual_dinheiro_sujo")),
-    observacao: inputValue("v_observacao").trim(),
-  };
-
-  const ok = await sendPost("/api/vendas", payload, vendaFeedback, "Salvando venda...", "Venda salva com sucesso.");
-  if(ok){
-    vendaForm.reset();
-    syncVendaFamilyField();
-    updatePreviewVenda();
+    const keepResponsavel = responsavel;
+    movForm.reset();
+    document.getElementById("m_responsavel").value = keepResponsavel;
+    syncMovFamilyField();
+    updatePreviewMov();
   }
 });
 
@@ -947,8 +917,8 @@ encomendaForm?.addEventListener("submit", async (e) => {
       setFeedback(encomendaFeedback, data.message || (res.ok ? "Encomenda atualizada." : "Erro ao atualizar encomenda."), !res.ok);
       if(res.ok){
         resetEncomendaForm();
-        await Promise.all([loadEncomendas(), loadVendas(), loadResumo(), loadRelatorio()]);
-        if(data.moved_to_vendas) activateView("vendas");
+        await Promise.all([loadEncomendas(), loadMovimentacoes(), loadResumo(), loadRelatorio()]);
+        if(data.moved_to_vendas) showVendasHistory();
       }
     }catch(error){
       setFeedback(encomendaFeedback, `Falha ao atualizar encomenda: ${error.message}`, true);
@@ -959,9 +929,7 @@ encomendaForm?.addEventListener("submit", async (e) => {
   const result = await sendPost("/api/encomendas", payload, encomendaFeedback, "Salvando encomenda...", "Encomenda salva com sucesso.");
   if(result){
     resetEncomendaForm();
-    if(result.moved_to_vendas){
-      activateView("vendas");
-    }
+    if(result.moved_to_vendas) showVendasHistory();
   }
 });
 
@@ -1121,10 +1089,8 @@ encomendasTable?.addEventListener("click", async (event) => {
     }
 
     setFeedback(encomendaFeedback, data.message || "Status de entrega atualizado.");
-    await Promise.all([loadEncomendas(), loadVendas(), loadResumo(), loadRelatorio()]);
-    if(data.moved_to_vendas){
-      activateView("vendas");
-    }
+    await Promise.all([loadEncomendas(), loadMovimentacoes(), loadResumo(), loadRelatorio()]);
+    if(data.moved_to_vendas) showVendasHistory();
   }catch(error){
     setFeedback(encomendaFeedback, `Falha ao atualizar entrega: ${error.message}`, true);
   }finally{
@@ -1143,10 +1109,6 @@ function resetFamiliaForm(){
   if(contato2) contato2.type = "password";
   if(toggleFamilyContactBtn) toggleFamilyContactBtn.textContent = "Mostrar";
   if(toggleFamilyContact2Btn) toggleFamilyContact2Btn.textContent = "Mostrar";
-  const flyerUrl1 = document.getElementById("f_flyer_url");
-  const flyerUrl2 = document.getElementById("f_flyer_url_2");
-  if(flyerUrl1) flyerUrl1.placeholder = "Opcional: https://.../flyer-1.png";
-  if(flyerUrl2) flyerUrl2.placeholder = "Opcional: https://.../flyer-2.png";
   if(familiaSubmitBtn) familiaSubmitBtn.textContent = "Adicionar Família/Gangue";
   if(familiaCancelEditBtn) familiaCancelEditBtn.hidden = true;
   const entryPanel = document.getElementById("familiaEntryPanel");
@@ -1176,14 +1138,6 @@ function iniciarEdicaoFamilia(id){
   document.getElementById("f_preco_compra").value = item.preco_compra_da_familia || "";
   document.getElementById("f_contato").value = item.contato || "";
   document.getElementById("f_contato_2").value = item.contato_2 || "";
-  const storedFlyer1 = storedFamilyFlyer(item, 1);
-  const storedFlyer2 = storedFamilyFlyer(item, 2);
-  const flyerUrl1 = document.getElementById("f_flyer_url");
-  const flyerUrl2 = document.getElementById("f_flyer_url_2");
-  flyerUrl1.value = isStoredBucketFlyer(storedFlyer1) ? "" : storedFlyer1;
-  flyerUrl2.value = isStoredBucketFlyer(storedFlyer2) ? "" : storedFlyer2;
-  flyerUrl1.placeholder = isStoredBucketFlyer(storedFlyer1) ? "Flyer 1 já armazenado no Bucket" : "Opcional: https://.../flyer-1.png";
-  flyerUrl2.placeholder = isStoredBucketFlyer(storedFlyer2) ? "Flyer 2 já armazenado no Bucket" : "Opcional: https://.../flyer-2.png";
   document.getElementById("f_flyer_oculto").checked = Boolean(item.flyer_oculto);
   document.getElementById("f_observacao").value = item.observacao || "";
   if(familiaSubmitBtn) familiaSubmitBtn.textContent = "Salvar alterações";
@@ -1212,14 +1166,7 @@ function toggleSecretFamilyInput(inputId, button){
 toggleFamilyContactBtn?.addEventListener("click", () => toggleSecretFamilyInput("f_contato", toggleFamilyContactBtn));
 toggleFamilyContact2Btn?.addEventListener("click", () => toggleSecretFamilyInput("f_contato_2", toggleFamilyContact2Btn));
 
-onInput("f_flyer_url", () => {
-  const hidden = document.getElementById("f_flyer_oculto");
-  if(hidden && inputValue("f_flyer_url").trim()) hidden.checked = false;
-});
-onInput("f_flyer_url_2", () => {
-  const hidden = document.getElementById("f_flyer_oculto");
-  if(hidden && inputValue("f_flyer_url_2").trim()) hidden.checked = false;
-});
+
 
 async function uploadFamilyFlyerFile(familyId, slot, file){
   if(!file) return null;
@@ -1242,8 +1189,6 @@ familiaForm?.addEventListener("submit", async (event) => {
   const currentFamily = editing ? familiasCache.find(item => item.id === familiaEmEdicaoId) : null;
   const flyerFile1 = document.getElementById("f_flyer_file")?.files?.[0] || null;
   const flyerFile2 = document.getElementById("f_flyer_file_2")?.files?.[0] || null;
-  const typedFlyerUrl1 = inputValue("f_flyer_url").trim();
-  const typedFlyerUrl2 = inputValue("f_flyer_url_2").trim();
   const payload = {
     nome: inputValue("f_nome").trim(),
     icone: inputValue("f_icone").trim(),
@@ -1253,8 +1198,8 @@ familiaForm?.addEventListener("submit", async (event) => {
     preco_compra_da_familia: inputValue("f_preco_compra").trim(),
     contato: inputValue("f_contato").trim(),
     contato_2: inputValue("f_contato_2").trim(),
-    flyer_url: typedFlyerUrl1 || (editing ? storedFamilyFlyer(currentFamily, 1) : ""),
-    flyer_url_2: typedFlyerUrl2 || (editing ? storedFamilyFlyer(currentFamily, 2) : ""),
+    flyer_url: editing ? storedFamilyFlyer(currentFamily, 1) : "",
+    flyer_url_2: editing ? storedFamilyFlyer(currentFamily, 2) : "",
     flyer_oculto: Boolean(document.getElementById("f_flyer_oculto")?.checked),
     observacao: inputValue("f_observacao").trim(),
   };
@@ -1777,102 +1722,120 @@ recipeGrid?.addEventListener("click", async event => {
   }
 });
 
-async function loadHealth(){
-  try{
-    const {data} = await fetchJson("/health");
-    document.getElementById("systemStatus").textContent = data.ok ? "Operacional" : "Erro";
-  }catch{
-    document.getElementById("systemStatus").textContent = "Offline";
-  }
-}
-
 async function loadResumo(){
   try{
     const [rc, rv, re, rm] = await Promise.all([
       fetch("/api/resumo"),
       fetch("/api/resumo-vendas"),
       fetch("/api/resumo-encomendas"),
-      fetch("/api/resumo-metas")
+      canWrite ? fetch("/api/resumo-metas") : Promise.resolve(null),
     ]);
     const dc = await parseResponse(rc);
     const dv = await parseResponse(rv);
     const de = await parseResponse(re);
-    const dm = await parseResponse(rm);
-    document.getElementById("statCompras").textContent = dc.total_registros ?? 0;
-    document.getElementById("statVendas").textContent = dv.total_registros ?? 0;
-    document.getElementById("statEncomendas").textContent = de.total_registros ?? 0;
-    document.getElementById("statValorCompras").textContent = currency(dc.valor_movimentado ?? 0);
-    document.getElementById("statValorVendas").textContent = currency(dv.valor_movimentado ?? 0);
-    document.getElementById("statValorEncomendas").textContent = currency(de.valor_movimentado ?? 0);
-    updateMetaCounters(dm.total ?? 0, dm.pagos ?? 0, dm.faltam_confirmar ?? 0, dm.confirmados ?? 0, dm.semana_label ?? "--", dm.nao_pagos ?? 0);
+    const dm = rm ? await parseResponse(rm) : {};
+    const comprado = Number(dc.valor_movimentado ?? 0);
+    const vendido = Number(dv.valor_movimentado ?? 0);
+    const plural = (n, one, many) => `${integer(n)} ${Number(n) === 1 ? one : many}`;
+    setText("statValorCompras", currency(comprado));
+    setText("statValorVendas", currency(vendido));
+    setText("statSaldo", currency(vendido - comprado));
+    setText("statCompras", plural(dc.total_registros ?? 0, "compra", "compras"));
+    setText("statVendas", plural(dv.total_registros ?? 0, "venda", "vendas"));
+    setText("statValorEncomendas", currency(de.valor_movimentado ?? 0));
+    setText("statEncomendas", plural(de.pendentes ?? de.total_registros ?? 0, "pendente", "pendentes"));
+    setText("movTotalVendas", currency(vendido));
+    setText("movTotalCompras", currency(comprado));
+    setText("movSaldo", currency(vendido - comprado));
+    const saldo = document.getElementById("movSaldo");
+    saldo?.classList.toggle("negative", vendido - comprado < 0);
+    document.getElementById("statSaldo")?.classList.toggle("negative", vendido - comprado < 0);
+    if(rm) updateMetaCounters(dm.total ?? 0, dm.pagos ?? 0, dm.faltam_confirmar ?? 0, dm.confirmados ?? 0, dm.semana_label ?? "--", dm.nao_pagos ?? 0);
   }catch{}
 }
 
-async function loadCompras(){
-  const comprasColspan = canWrite ? 9 : 8;
+function movRecordTimestamp(item){
+  const time = orderCreatedTimestamp(item.data);
+  return Number.isNaN(time) ? 0 : time;
+}
+
+function movPartyHtml(item){
+  const family = familyForOrder(item);
+  const linked = Boolean(family?.id || item.familia_id);
+  const fallbackName = item.tipo === "venda" ? item.quem_compra : item.quem_vendeu;
+  if(!linked) return escapeHtml(fallbackName || "—");
+  const icon = family?.icone || item.familia_icone || "🤝";
+  const name = family?.nome || item.familia_nome || fallbackName || "Família";
+  return `<span class="mov-party"><span aria-hidden="true">${escapeHtml(icon)}</span>${escapeHtml(name)}</span>`;
+}
+
+function renderMovimentacoes(){
+  if(!movTable) return;
+  const colspan = canWrite ? 8 : 7;
+  const rows = [
+    ...vendasCache.map(item => ({...item, tipo:"venda"})),
+    ...comprasCache.map(item => ({...item, tipo:"compra"})),
+  ].filter(item => movFiltro === "all" || item.tipo === movFiltro)
+    .sort((a, b) => movRecordTimestamp(b) - movRecordTimestamp(a));
+  if(!rows.length){
+    setTableContent(movTable, `<tr><td colspan="${colspan}" class="table-empty">Nada registrado ainda.</td></tr>`);
+    return;
+  }
+  setTableContent(movTable, rows.map(item => {
+    const isVenda = item.tipo === "venda";
+    const dirty = String(item.tipo_dinheiro || "").toLowerCase().includes("sujo");
+    const note = item.observacao ? `<small class="mov-note">${escapeHtml(item.observacao)}</small>` : "";
+    const fromOrder = isVenda && item.encomenda_id ? `<small class="mov-note">Encomenda entregue</small>` : "";
+    const removeBtn = !isVenda && canWrite
+      ? `<button type="button" class="link-danger" data-remover-compra="${escapeHtml(item.id)}" data-compra-desc="${escapeHtml(`${item.quantidade}x ${item.produto} — ${currency(item.valor_total)} (${item.data})`)}">Remover</button>`
+      : "";
+    return `<tr>
+      <td>${escapeHtml(String(item.data || "").replace(/(\d{1,2}:\d{2}):\d{2}$/, "$1"))}</td>
+      <td><span class="mov-tag ${isVenda ? "venda" : "compra"}">${isVenda ? "Venda" : "Compra"}</span></td>
+      <td><span class="mov-product" data-qty=" × ${escapeHtml(item.quantidade)}">${escapeHtml(item.produto)}</span>${note}${fromOrder}</td>
+      <td>${movPartyHtml(item)}</td>
+      <td>${personHtml(isVenda ? item.quem_vende : item.quem_pediu)}</td>
+      <td>${escapeHtml(item.quantidade)}</td>
+      <td><strong class="mov-value ${isVenda ? "in" : "out"}">${isVenda ? "+" : "−"} ${currency(item.valor_total)}</strong>${dirty ? `<small class="mov-note">sujo +${escapeHtml(percentLabel(item.percentual_dinheiro_sujo || 30))}%</small>` : ""}</td>
+      ${canWrite ? `<td>${removeBtn}</td>` : ""}
+    </tr>`;
+  }).join(""));
+}
+
+async function loadMovimentacoes(){
+  if(!movTable) return;
   try{
-    const {res, data} = await fetchJson("/api/compras");
-    if(!res.ok){
-      setTableContent(comprasTable, `<tr><td colspan="${comprasColspan}">${escapeHtml(data.error || "Erro ao carregar compras.")}</td></tr>`);
+    const [compras, vendas] = await Promise.all([fetchJson("/api/compras"), fetchJson("/api/vendas")]);
+    const errors = [compras, vendas].filter(result => !result.res.ok).map(result => result.data.error).filter(Boolean);
+    comprasCache = compras.res.ok && Array.isArray(compras.data) ? compras.data : [];
+    vendasCache = vendas.res.ok && Array.isArray(vendas.data) ? vendas.data : [];
+    if(errors.length && !comprasCache.length && !vendasCache.length){
+      setTableContent(movTable, `<tr><td colspan="${canWrite ? 8 : 7}">${escapeHtml(errors[0])}</td></tr>`);
       return;
     }
-    if(!Array.isArray(data) || !data.length){
-      setTableContent(comprasTable, `<tr><td colspan="${comprasColspan}">Nenhuma compra registrada.</td></tr>`);
-      return;
-    }
-    setTableContent(comprasTable, data.map(item => {
-      const family = familyForOrder(item);
-      const linked = Boolean(family?.id || item.familia_id);
-      const seller = linked
-        ? familyChipHtml(family, {nome:item.familia_nome || item.quem_vendeu, icone:item.familia_icone, responsavel:item.familia_responsavel, linked:true})
-        : escapeHtml(item.quem_vendeu);
-      return `<tr>
-        <td>${escapeHtml(item.data)}</td>
-        <td>${escapeHtml(item.produto)}</td>
-        <td>${personHtml(item.quem_pediu)}</td>
-        <td>${seller}</td>
-        <td>${escapeHtml(item.quantidade)}</td>
-        <td>${moneyTypeBadge(item.tipo_dinheiro, item.percentual_dinheiro_sujo)}</td>
-        <td>${currency(item.valor_total)}</td>
-        <td>${escapeHtml(item.observacao || "—")}</td>
-        ${canWrite ? `<td><button type="button" class="danger-btn table-action-btn" data-remover-compra="${escapeHtml(item.id)}" data-compra-desc="${escapeHtml(`${item.quantidade}x ${item.produto} — ${currency(item.valor_total)} (${item.data})`)}">Remover</button></td>` : ""}
-      </tr>`;
-    }).join(""));
+    renderMovimentacoes();
   }catch(error){
-    setTableContent(comprasTable, `<tr><td colspan="${comprasColspan}">Falha ao carregar compras: ${escapeHtml(error.message)}</td></tr>`);
+    setTableContent(movTable, `<tr><td colspan="${canWrite ? 8 : 7}">Falha ao carregar: ${escapeHtml(error.message)}</td></tr>`);
   }
 }
 
-async function loadVendas(){
-  try{
-    const {res, data} = await fetchJson("/api/vendas");
-    if(!res.ok){
-      setTableContent(vendasTable, `<tr><td colspan="7">${escapeHtml(data.error || "Erro ao carregar vendas.")}</td></tr>`);
-      return;
-    }
-    if(!Array.isArray(data) || !data.length){
-      setTableContent(vendasTable, `<tr><td colspan="7">Nenhuma venda registrada.</td></tr>`);
-      return;
-    }
-    setTableContent(vendasTable, data.map(item => {
-      const family = familyForOrder(item);
-      const familyName = family?.nome || item.familia_nome || item.quem_compra || "Comprador não informado";
-      const familyIcon = family?.icone || item.familia_icone || "🤝";
-      const familyResponsible = family?.responsavel_contato || item.familia_responsavel || "";
-      const linked = Boolean(family?.id || item.familia_id);
-      return `<tr>
-        <td>${escapeHtml(item.data)}</td>
-        <td>${escapeHtml(item.produto)}</td>
-        <td>${linked ? familyChipHtml(family, {nome:familyName, icone:familyIcon, responsavel:familyResponsible, linked:true}) : escapeHtml(item.quem_compra)}</td>
-        <td>${personHtml(item.quem_vende)}</td>
-        <td>${escapeHtml(item.quantidade)}</td>
-        <td>${moneyTypeBadge(item.tipo_dinheiro, item.percentual_dinheiro_sujo)}</td>
-        <td>${currency(item.valor_total)}</td>
-      </tr>`;
-    }).join(""));
-  }catch(error){
-    setTableContent(vendasTable, `<tr><td colspan="7">Falha ao carregar vendas: ${escapeHtml(error.message)}</td></tr>`);
-  }
+function setMovFiltro(filtro){
+  movFiltro = filtro;
+  document.querySelectorAll("[data-mov-filter]").forEach(button => {
+    const active = button.dataset.movFilter === filtro;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  renderMovimentacoes();
+}
+
+document.querySelectorAll("[data-mov-filter]").forEach(button => {
+  button.addEventListener("click", () => setMovFiltro(button.dataset.movFilter));
+});
+
+function showVendasHistory(){
+  setMovFiltro("venda");
+  activateView("movimentacoes");
 }
 
 function reportMedal(position){
@@ -2026,11 +1989,46 @@ async function loadEncomendas(){
     }
     encomendasCache = Array.isArray(data) ? data : [];
     renderEncomendas();
+    renderDashEncomendas();
   }catch(error){
     encomendasCache = [];
     updateOrderFilterCount(0);
     setTableContent(encomendasTable, `<tr><td colspan="${colspan}">Falha ao carregar encomendas: ${escapeHtml(error.message)}</td></tr>`);
   }
+}
+
+function renderDashEncomendas(){
+  const list = document.getElementById("dashEncomendas");
+  if(!list) return;
+  const pending = encomendasCache
+    .filter(item => String(item.entregue || "").toLowerCase() !== "sim")
+    .sort((a, b) => {
+      const pa = a.prioridade ? 0 : 1;
+      const pb = b.prioridade ? 0 : 1;
+      if(pa !== pb) return pa - pb;
+      const ta = orderDeadlineTimestamp(a), tb = orderDeadlineTimestamp(b);
+      return (Number.isNaN(ta) ? Infinity : ta) - (Number.isNaN(tb) ? Infinity : tb);
+    })
+    .slice(0, 5);
+  if(!pending.length){
+    list.innerHTML = '<li class="dash-empty">Nenhuma encomenda pendente.</li>';
+    return;
+  }
+  const now = Date.now();
+  list.innerHTML = pending.map(item => {
+    const family = familyForOrder(item);
+    const deadline = orderDeadlineTimestamp(item);
+    const late = !Number.isNaN(deadline) && deadline < now;
+    const when = Number.isNaN(deadline)
+      ? escapeHtml(item.para_quando || "Sem data")
+      : new Date(deadline).toLocaleString("pt-BR", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
+    const priority = Boolean(item.prioridade);
+    return `<li class="${late ? "late" : ""}">
+      <span class="dash-list-icon" aria-hidden="true">${escapeHtml(family?.icone || item.familia_icone || "📦")}</span>
+      <div><strong>${escapeHtml(family?.nome || item.familia_nome || item.quem_pediu || "Encomenda")}${priority ? ' <em class="dash-flag">Prioridade</em>' : ""}</strong><small>${escapeHtml(item.o_que_pediu || "")}</small></div>
+      <span class="dash-when">${late ? "Atrasada · " : ""}${when}</span>
+    </li>`;
+  }).join("");
 }
 
 encomendasBusca?.addEventListener("input", renderEncomendas);
@@ -2066,11 +2064,11 @@ async function loadFamilias(){
       const market = familyMarketInfo(item);
       return `<option value="${escapeHtml(item.id)}" ${market.open ? "" : "disabled"}>${escapeHtml(familyOptionLabel(item))}</option>`;
     }).join("");
-    if(compraFamiliaSelect){
-      const selectedFamilyId = compraFamiliaSelect.value;
-      compraFamiliaSelect.innerHTML = `<option value="">Fornecedor sem família cadastrada</option>${familyOptions}`;
-      if(items.some(item => item.id === selectedFamilyId)) compraFamiliaSelect.value = selectedFamilyId;
-      syncCompraFamilyField();
+    if(movFamiliaSelect){
+      const selectedFamilyId = movFamiliaSelect.value;
+      movFamiliaSelect.innerHTML = `<option value="">Sem família (avulso)</option>${familyOptions}`;
+      if(items.some(item => item.id === selectedFamilyId)) movFamiliaSelect.value = selectedFamilyId;
+      syncMovFamilyField();
     }
     if(encomendaFamiliaSelect){
       const selectedFamilyId = encomendaFamiliaSelect.value;
@@ -2078,13 +2076,6 @@ async function loadFamilias(){
       if(items.some(item => item.id === selectedFamilyId)) encomendaFamiliaSelect.value = selectedFamilyId;
       renderFamilySelectionSummary(items.find(item => item.id === encomendaFamiliaSelect.value), encomendaFamilySummary);
     }
-    if(vendaFamiliaSelect){
-      const selectedFamilyId = vendaFamiliaSelect.value;
-      vendaFamiliaSelect.innerHTML = `<option value="">Sem família cadastrada</option>${familyOptions}`;
-      if(items.some(item => item.id === selectedFamilyId)) vendaFamiliaSelect.value = selectedFamilyId;
-      syncVendaFamilyField();
-    }
-
     if(!items.length){
       familiasGrid.innerHTML = '<div class="family-empty">Nenhuma família ou gangue cadastrada.</div>';
       return;
@@ -2806,7 +2797,7 @@ bauLightboxClose?.addEventListener("click", closeBauLightbox);
 document.addEventListener("keydown", event => { if(event.key === "Escape") closeBauLightbox(); });
 
 /* ===== Remover compra ===== */
-comprasTable?.addEventListener("click", async event => {
+movTable?.addEventListener("click", async event => {
   const button = event.target.closest("[data-remover-compra]");
   if(!button || !canWrite) return;
   const description = button.dataset.compraDesc || "esta compra";
@@ -2822,8 +2813,7 @@ comprasTable?.addEventListener("click", async event => {
       button.disabled = false;
       return;
     }
-    setFeedback(document.getElementById("formFeedback"), data.message || "Compra removida com sucesso.");
-    await Promise.all([loadCompras(), loadResumo(), loadRelatorio()]);
+    await Promise.all([loadMovimentacoes(), loadResumo(), loadRelatorio()]);
   }catch(error){
     window.alert(`Falha ao remover a compra: ${error.message}`);
     button.disabled = false;
@@ -2831,7 +2821,7 @@ comprasTable?.addEventListener("click", async event => {
 });
 
 /* ===== Nossos produtos (catálogo cadastrado pelo kokusai) ===== */
-const vendaQuickProducts = document.getElementById("v_quick_products");
+const movQuickProducts = document.getElementById("m_quick_products");
 const produtosGrid = document.getElementById("produtosGrid");
 const produtoForm = document.getElementById("produtoForm");
 const produtoFeedback = document.getElementById("produtoFeedback");
@@ -2842,6 +2832,28 @@ let produtoEmEdicaoId = null;
 
 function produtosDisponiveis(){
   return produtosCatalogo.filter(item => item.ativo);
+}
+
+const WEAPON_ICONS = {
+  pistola:'<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 3h18v1.5h2V7h-8.5l-.9 2h-2.2l-.4-2H9.2L7.4 14H3.2l1.6-7H2z"/></svg>',
+  rifle:'<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M1 3.5h17V2.5h3v1h12V5.5H21v1.2l-3.2.8-1.1 3.5h-2.9l.9-3h-2.6l-1.9 3H7.1l1.2-3.5H1z"/></svg>',
+};
+
+// Ícone pequeno do produto: a foto cadastrada, ou a silhueta de pistola/rifle pela descrição.
+function productIconHtml(nome){
+  const key = normalizeFamilyFlyerKey(nome);
+  const produto = produtosCatalogo.find(item => normalizeFamilyFlyerKey(item.nome) === key);
+  if(!produto) return "";
+  if(produto.foto_url) return `<span class="product-icon"><img src="${escapeHtml(produto.foto_url)}" alt="" loading="lazy" /></span>`;
+  const descricao = normalizeFamilyFlyerKey(produto.descricao || "");
+  const tipo = descricao.includes("pistola") ? "pistola" : (descricao.includes("rifle") ? "rifle" : "");
+  return tipo ? `<span class="product-icon weapon-${tipo}">${WEAPON_ICONS[tipo]}</span>` : "";
+}
+
+function orderItemsHtml(item){
+  const itens = Array.isArray(item.itens) ? item.itens : [];
+  if(!itens.length) return escapeHtml(item.o_que_pediu || "—");
+  return `<span class="order-item-list">${itens.map(entry => `<span class="order-item-line">${productIconHtml(entry.produto)}${escapeHtml(`${entry.quantidade}x ${entry.produto}`)}</span>`).join("")}</span>`;
 }
 
 function tempOrderCards(){
@@ -2878,7 +2890,7 @@ function renderTempOrderItems(extraNames = [], {keepTyped = true} = {}){
     const price = catalogo && Number(preco) > 0 ? String(preco) : "";
     return `<div class="order-item-card" data-temp-order-item="${escapeHtml(nome)}">
       <div class="order-item-title">
-        <strong>${escapeHtml(nome)}${note}</strong>
+        <strong>${productIconHtml(nome)}${escapeHtml(nome)}${note}</strong>
         <span data-temp-subtotal>R$ 0,00</span>
       </div>
       <div class="order-item-fields">
@@ -2903,10 +2915,10 @@ function renderTempOrderItems(extraNames = [], {keepTyped = true} = {}){
 document.getElementById("e_temp_items")?.addEventListener("input", updatePreviewEncomenda);
 
 function renderVendaQuickProducts(){
-  if(!vendaQuickProducts) return;
+  if(!movQuickProducts) return;
   const items = produtosDisponiveis();
-  vendaQuickProducts.innerHTML = items.map(item => `<button type="button" class="quick-product-btn" data-quick-produto="${escapeHtml(item.id)}">${escapeHtml(item.nome)}${Number(item.preco) > 0 ? ` <small>${escapeHtml(currency(item.preco))}</small>` : ""}</button>`).join("");
-  vendaQuickProducts.hidden = items.length === 0;
+  movQuickProducts.innerHTML = items.map(item => `<button type="button" class="quick-product-btn" data-quick-produto="${escapeHtml(item.id)}">${productIconHtml(item.nome)}${escapeHtml(item.nome)}${Number(item.preco) > 0 ? ` <small>${escapeHtml(currency(item.preco))}</small>` : ""}</button>`).join("");
+  movQuickProducts.hidden = items.length === 0;
 }
 
 function renderProdutos(){
@@ -2920,7 +2932,7 @@ function renderProdutos(){
   produtosGrid.innerHTML = produtosCatalogo.map(item => {
     const photo = item.foto_url
       ? `<div class="family-flyer product-photo"><img src="${escapeHtml(item.foto_url)}" alt="Foto de ${escapeHtml(item.nome)}" loading="lazy" /></div>`
-      : `<div class="family-flyer family-flyer-empty product-photo"><span>📦</span><small>Sem foto</small></div>`;
+      : "";
     return `<article class="family-card ${item.ativo ? "open" : "closed"}">
       <div class="family-card-content">
         ${photo}
@@ -2954,21 +2966,24 @@ async function loadProdutos(){
   renderProdutos();
   renderVendaQuickProducts();
   renderTempOrderItems();
+  renderEncomendas();
 }
 
-vendaQuickProducts?.addEventListener("click", event => {
+movQuickProducts?.addEventListener("click", event => {
   const button = event.target.closest("[data-quick-produto]");
   if(!button) return;
   const item = produtosCatalogo.find(produto => produto.id === button.dataset.quickProduto);
   if(!item) return;
-  const produto = document.getElementById("v_produto");
+  const produto = document.getElementById("m_produto");
   if(produto) produto.value = item.nome;
-  const valor = document.getElementById("v_valor_unitario");
-  if(valor && Number(item.preco) > 0){
+  // O preço do catálogo é o nosso preço de venda; numa compra o valor é digitado.
+  const usePrice = movTipo === "venda" && Number(item.preco) > 0;
+  const valor = document.getElementById("m_valor_unitario");
+  if(valor && usePrice){
     valor.value = item.preco;
-    updatePreviewVenda();
+    updatePreviewMov();
   }
-  document.getElementById(Number(item.preco) > 0 ? "v_quantidade" : "v_valor_unitario")?.focus();
+  document.getElementById(usePrice ? "m_quantidade" : "m_valor_unitario")?.focus();
 });
 
 function resetProdutoForm(){
@@ -3333,7 +3348,7 @@ async function loadAll(){
   }
   try{
     await loadPessoas();
-    await Promise.all([loadHealth(), loadResumo(), loadCompras(), loadVendas(), loadEncomendas(), loadRelatorio(), loadReunioes(), loadFamilias(), loadMetas(), loadBau(), loadProdutos(), loadReceitas(), loadMetaMembers()]);
+    await Promise.all([loadResumo(), loadMovimentacoes(), loadEncomendas(), loadRelatorio(), loadReunioes(), loadFamilias(), loadMetas(), loadBau(), loadProdutos(), loadReceitas(), loadMetaMembers()]);
     updateLastSync();
   }finally{
     if(refreshBtn){
@@ -3345,8 +3360,7 @@ async function loadAll(){
 
 refreshBtn?.addEventListener("click", loadAll);
 initializeDisclosurePanels();
-updatePreviewCompra();
-updatePreviewVenda();
+updatePreviewMov();
 updatePreviewEncomenda();
 if(relatorioMes && !relatorioMes.value){
   const now = new Date();
