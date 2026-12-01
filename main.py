@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.12.01-visual-limpo"
+APP_RELEASE = "2026.12.01-corte-season"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -5690,12 +5690,59 @@ def backup_and_clear_worksheet(name, headers, stamp):
     return len(filled), backup_name
 
 
-def backup_and_clear_metas(stamp):
+def backup_and_trim_worksheet(name, headers, stamp, cutoff):
+    """Copia a aba para um backup e apaga só as linhas registradas antes de `cutoff` (date).
+
+    A data de cada linha é a coluna B (data / criado_em). Linhas sem data reconhecível ficam,
+    para não apagar nada por engano."""
+    worksheet = get_or_create_worksheet(name, headers)
+    rows = cached_get_all_values(name, worksheet, force=True)
+    filled = [row for row in rows[1:] if any(str(cell).strip() for cell in row)]
+    keep, removed = [], 0
+    for row in filled:
+        parsed = parse_record_datetime(sheet_cell(row, 1))
+        if parsed and parsed.date() < cutoff:
+            removed += 1
+        else:
+            keep.append(row)
+    if not removed:
+        return 0, ""
+    backup_name = f"{name} backup {stamp}"
+    get_or_create_spreadsheet().duplicate_sheet(worksheet.id, new_sheet_name=backup_name)
+    last_col = max(len(headers), max(len(row) for row in rows))
+    worksheet.batch_clear([f"A2:{gspread.utils.rowcol_to_a1(len(rows), last_col)}"])
+    if keep:
+        width = max(len(row) for row in keep)
+        padded = [list(row) + [""] * (width - len(row)) for row in keep]
+        worksheet.update(f"A2:{gspread.utils.rowcol_to_a1(len(padded) + 1, width)}", padded, value_input_option="RAW")
+    invalidate_values_cache(name)
+    return removed, backup_name
+
+
+def backup_and_clear_metas(stamp, cutoff=None):
     """Grava as metas num JSON de backup e apaga semanas, fotos e fechamentos do banco."""
     ensure_meta_database_ready()
     backup = {"criado_em": stamp, "tabelas": {}}
     for table in META_BACKUP_TABLES:
         backup["tabelas"][table] = meta_query_all(f"SELECT * FROM {table}")
+    old_weeks = None
+    if cutoff:
+        # Só as semanas que terminaram (quarta-feira) antes da data de corte.
+        old_weeks = set()
+        for table in ("meta_submissions", "meta_week_closures"):
+            for row in backup["tabelas"][table]:
+                try:
+                    start = datetime.strptime(str(row.get("week_start"))[:10], "%Y-%m-%d").date()
+                except (TypeError, ValueError):
+                    continue
+                if meta_week_end(start) < cutoff:
+                    old_weeks.add(str(row.get("week_start")))
+        old_ids = {row["id"] for row in backup["tabelas"]["meta_submissions"] if str(row.get("week_start")) in old_weeks}
+        backup["tabelas"]["meta_submissions"] = [r for r in backup["tabelas"]["meta_submissions"] if r["id"] in old_ids]
+        backup["tabelas"]["meta_photos"] = [r for r in backup["tabelas"]["meta_photos"] if r.get("submission_id") in old_ids]
+        backup["tabelas"]["meta_week_closures"] = [
+            r for r in backup["tabelas"]["meta_week_closures"] if str(r.get("week_start")) in old_weeks
+        ]
     total = len(backup["tabelas"]["meta_submissions"])
     if not any(backup["tabelas"].values()):
         return 0, ""
@@ -5718,9 +5765,17 @@ def backup_and_clear_metas(stamp):
     connection = meta_db_connect()
     try:
         cursor = connection.cursor()
-        cursor.execute("DELETE FROM meta_photos")
-        cursor.execute("DELETE FROM meta_week_closures")
-        cursor.execute("DELETE FROM meta_submissions")
+        if old_weeks is None:
+            cursor.execute("DELETE FROM meta_photos")
+            cursor.execute("DELETE FROM meta_week_closures")
+            cursor.execute("DELETE FROM meta_submissions")
+        else:
+            for row in backup["tabelas"]["meta_photos"]:
+                cursor.execute(meta_sql("DELETE FROM meta_photos WHERE id = ?"), (row["id"],))
+            for row in backup["tabelas"]["meta_week_closures"]:
+                cursor.execute(meta_sql("DELETE FROM meta_week_closures WHERE id = ?"), (row["id"],))
+            for row in backup["tabelas"]["meta_submissions"]:
+                cursor.execute(meta_sql("DELETE FROM meta_submissions WHERE id = ?"), (row["id"],))
         connection.commit()
     except Exception:
         connection.rollback()
@@ -5741,6 +5796,13 @@ def start_new_season():
         chosen = {key: normalize_flag(data.get(key, default)) for key, default in NOVA_SEASON_DEFAULTS.items()}
         if not any(chosen.values()):
             return error_response("Escolha pelo menos uma coisa para zerar.", 400)
+        cutoff = None
+        raw_cutoff = str(data.get("manter_desde") or "").strip()
+        if raw_cutoff:
+            try:
+                cutoff = datetime.strptime(raw_cutoff, "%Y-%m-%d").date()
+            except ValueError:
+                return error_response("Data inválida em 'manter a partir de'.", 400)
 
         user = get_current_user()
         now = now_local()
@@ -5752,7 +5814,10 @@ def start_new_season():
             if not chosen[key]:
                 continue
             with _sheets_lock:
-                count, backup_name = backup_and_clear_worksheet(name_fn(), headers, stamp)
+                if cutoff:
+                    count, backup_name = backup_and_trim_worksheet(name_fn(), headers, stamp, cutoff)
+                else:
+                    count, backup_name = backup_and_clear_worksheet(name_fn(), headers, stamp)
                 if key == "familias":
                     _familias_maintenance_cache["checked_at"] = 0
             partes.append(f"{count} {label}")
@@ -5761,7 +5826,7 @@ def start_new_season():
                 backups.append(backup_name)
 
         if chosen["metas"]:
-            count, backup_key = backup_and_clear_metas(stamp)
+            count, backup_key = backup_and_clear_metas(stamp, cutoff)
             partes.append(f"{count} meta(s) semanal(is)")
             log_parts.append(f"metas={count}")
             if backup_key:
@@ -5776,9 +5841,13 @@ def start_new_season():
                 continue
             if key == "bau":
                 count = meta_execute(
-                    "UPDATE bau_registros SET arquivado = 1, arquivado_em = ?, arquivado_por = ? WHERE arquivado = 0",
-                    (stamp_label, "Nova season"),
+                    "UPDATE bau_registros SET arquivado = 1, arquivado_em = ?, arquivado_por = ? "
+                    "WHERE arquivado = 0 AND created_ts < ?",
+                    (stamp_label, "Nova season", cutoff.isoformat() if cutoff else "9999"),
                 ) or 0
+            elif cutoff:
+                # Produtos e crafts não têm data confiável de quando valem: com data de corte ficam.
+                count = 0
             else:
                 count = meta_execute(
                     f"UPDATE {table} SET arquivado = 1, arquivado_em = ?, updated_at = ? WHERE arquivado = 0",
@@ -5788,10 +5857,12 @@ def start_new_season():
             log_parts.append(f"{key}={count}")
 
         log_info(
-            f"Nova season iniciada. {' '.join(log_parts)} backups={backups} "
+            f"Nova season iniciada. corte={cutoff or '-'} {' '.join(log_parts)} backups={backups} "
             f"conta={user['username'] if user else '?'} em={stamp_label}"
         )
-        message = "Nova season pronta. Zerado: " + "; ".join(partes) + "."
+        message = (
+            f"Apagado o que era de antes de {cutoff.strftime('%d/%m/%Y')}: " if cutoff else "Nova season pronta. Zerado: "
+        ) + "; ".join(partes) + "."
         if backups:
             message += " Backups: " + ", ".join(backups) + "."
         return jsonify({"ok": True, "message": message, "backups": backups})

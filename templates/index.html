@@ -611,6 +611,11 @@
             <label class="check-line" for="season_produtos"><input id="season_produtos" type="checkbox" data-season-key="produtos" /><span>Produtos do catálogo</span></label>
             <label class="check-line" for="season_crafts"><input id="season_crafts" type="checkbox" data-season-key="crafts" /><span>Crafts cadastrados</span></label>
             <div class="field field-full">
+              <label for="season_manter_desde">Manter o que foi registrado a partir de (opcional)</label>
+              <input id="season_manter_desde" type="date" />
+              <small class="field-help">Com uma data, só sai o que é de antes dela (produtos e crafts ficam). Sem data, zera tudo que estiver marcado.</small>
+            </div>
+            <div class="field field-full">
               <label for="season_confirmacao">Para confirmar, digite NOVA SEASON</label>
               <input id="season_confirmacao" autocomplete="off" placeholder="NOVA SEASON" />
             </div>
@@ -936,6 +941,6 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/account.js') }}?v=20261007-kiyotaka"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261201-limpo"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261201-corte"></script>
 </body>
 </html>

@@ -3125,13 +3125,18 @@ seasonResetForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   syncSeasonResetButton();
   if(seasonResetBtn?.disabled) return;
-  const payload = {confirmacao:String(seasonConfirmInput?.value || "").trim()};
+  const manterDesde = document.getElementById("season_manter_desde")?.value || "";
+  const payload = {confirmacao:String(seasonConfirmInput?.value || "").trim(), manter_desde:manterDesde};
   const labels = [];
   seasonResetCheckboxes().forEach(input => {
     payload[input.dataset.seasonKey] = input.checked;
     if(input.checked) labels.push(input.closest("label")?.textContent.trim() || input.dataset.seasonKey);
   });
-  if(!window.confirm(`Zerar agora para a nova season?\n\nVai ser zerado:\n- ${labels.join("\n- ")}\n\nOs usuários continuam. Fica um backup antes de apagar.`)) return;
+  const cutoffLabel = manterDesde ? manterDesde.split("-").reverse().join("/") : "";
+  const question = cutoffLabel
+    ? `Apagar tudo que foi registrado antes de ${cutoffLabel}?\n\nEm:\n- ${labels.join("\n- ")}\n\nO que é de ${cutoffLabel} em diante continua. Os usuários continuam. Fica um backup antes de apagar.`
+    : `Zerar agora para a nova season?\n\nVai ser zerado:\n- ${labels.join("\n- ")}\n\nOs usuários continuam. Fica um backup antes de apagar.`;
+  if(!window.confirm(question)) return;
   try{
     seasonResetBtn.disabled = true;
     setFeedback(seasonResetFeedback, "Preparando a nova season...");
