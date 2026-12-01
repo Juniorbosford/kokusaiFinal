@@ -51,8 +51,14 @@ function renderExpression(expression) {
   return "";
 }
 
+function expandIncludes(source) {
+  return source.replace(/{%\s*include\s+"([^"]+)"\s*%}/g, (_, name) =>
+    fs.readFileSync(path.join(projectRoot, "templates", name), "utf8").replace(/{#[\s\S]*?#}\n?/g, ""),
+  );
+}
+
 function renderTemplate(source) {
-  let html = renderAdminBlocks(source);
+  let html = renderAdminBlocks(expandIncludes(source));
 
   html = html.replace(
     /{{\s*url_for\('static',\s*filename='([^']+)'\)\s*}}/g,
@@ -249,6 +255,8 @@ function buildStandalonePreview(previewHtml) {
   const appJs = fs.readFileSync(path.join(projectRoot, "static", "js", "app.js"), "utf8");
   const accountCss = fs.readFileSync(path.join(projectRoot, "static", "css", "account.css"), "utf8");
   const accountJs = fs.readFileSync(path.join(projectRoot, "static", "js", "account.js"), "utf8");
+  const osCss = fs.readFileSync(path.join(projectRoot, "static", "css", "nekutai.css"), "utf8");
+  const osJs = fs.readFileSync(path.join(projectRoot, "static", "js", "nekutai.js"), "utf8");
   const embeddedImages = [
     "static/images/kokusai-logo.webp",
     "static/images/flyers/leviata.webp",
@@ -270,6 +278,14 @@ function buildStandalonePreview(previewHtml) {
   standalone = standalone.replace(
     /<link rel="stylesheet" href="static\/css\/account\.css[^"]*"\s*\/>/,
     `<style data-preview-source="account.css">\n${accountCss}\n</style>`,
+  );
+  standalone = standalone.replace(
+    /<link rel="stylesheet" href="static\/css\/nekutai\.css[^"]*"\s*\/>/,
+    () => `<style data-preview-source="nekutai.css">\n${osCss}\n</style>`,
+  );
+  standalone = standalone.replace(
+    /<script src="static\/js\/nekutai\.js[^"]*"><\/script>/,
+    () => `<script data-preview-source="nekutai.js">\n${osJs}\n</script>`,
   );
   standalone = standalone.replace(
     /<script src="static\/js\/account\.js[^"]*"><\/script>/,
