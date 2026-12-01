@@ -3646,7 +3646,7 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
           <form id="movForm" class="form-grid" data-mov-type="venda">
             <div class="field field-full">
               <label for="m_produto">Produto</label>
-              <input id="m_produto" maxlength="120" placeholder="Ex.: L85" required />
+              <input id="m_produto" maxlength="120" required />
               <div class="quick-products" id="m_quick_products" hidden aria-label="Produtos do catálogo"></div>
             </div>
 
@@ -3779,7 +3779,7 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
 
               <div class="field">
                 <label for="e_quem_negociou">Quem negociou</label>
-                <input id="e_quem_negociou" placeholder="Ex.: Dulce e Theo" required />
+                <input id="e_quem_negociou" required />
               </div>
 
               <input type="hidden" id="e_entregue" value="Não" />
@@ -3887,15 +3887,15 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
             <form id="reuniaoForm" class="form-grid">
               <div class="field field-full">
                 <label for="r_titulo">Título da reunião</label>
-                <input id="r_titulo" placeholder="Ex.: Alinhamento de parceria" required />
+                <input id="r_titulo" required />
               </div>
               <div class="field">
                 <label for="r_gangue">Gangue / grupo</label>
-                <input id="r_gangue" list="familiasDatalist" placeholder="Ex.: NKT" required />
+                <input id="r_gangue" list="familiasDatalist" required />
               </div>
               <div class="field">
                 <label for="r_icone">Ícone ou emoji</label>
-                <input id="r_icone" maxlength="12" placeholder="Ex.: 🐉" required />
+                <input id="r_icone" maxlength="12" required />
               </div>
               <div class="field">
                 <label for="r_data">Dia</label>
@@ -3907,7 +3907,7 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
               </div>
               <div class="field field-full">
                 <label for="r_local">Local</label>
-                <input id="r_local" placeholder="Ex.: Base da NKT" />
+                <input id="r_local" />
               </div>
               <div class="field field-full">
                 <label for="r_pauta">Pauta / observações</label>
@@ -3955,15 +3955,15 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
             <form id="familiaForm" class="form-grid">
               <div class="field field-full">
                 <label for="f_nome">Nome da família/gangue</label>
-                <input id="f_nome" placeholder="Ex.: Aura" required />
+                <input id="f_nome" required />
               </div>
               <div class="field">
                 <label for="f_icone">Ícone ou emoji</label>
-                <input id="f_icone" maxlength="12" placeholder="Ex.: ✨" />
+                <input id="f_icone" maxlength="12" />
               </div>
               <div class="field">
                 <label for="f_responsavel_contato">Responsável pelo contato</label>
-                <input id="f_responsavel_contato" maxlength="120" placeholder="Ex.: Larissa" />
+                <input id="f_responsavel_contato" maxlength="120" />
               </div>
               <div class="field field-full">
                 <label for="f_mercado">Situação do mercado</label>
@@ -3976,11 +3976,11 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
               </div>
               <div class="field field-full">
                 <label for="f_preco_venda">Nosso valor para esta família</label>
-                <textarea id="f_preco_venda" placeholder="Ex.: tabela especial da Aura ou Distrito"></textarea>
+                <textarea id="f_preco_venda"></textarea>
               </div>
               <div class="field field-full">
                 <label for="f_preco_compra">Valor deles para a Kokusai</label>
-                <textarea id="f_preco_compra" placeholder="Ex.: Materiais, produtos e valores comprados desta família"></textarea>
+                <textarea id="f_preco_compra"></textarea>
               </div>
               <div class="field">
                 <label for="f_contato">Contato 1</label>
@@ -4055,7 +4055,7 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
             <form id="produtoForm" class="form-grid">
               <div class="field">
                 <label for="p_nome">Nome do produto</label>
-                <input id="p_nome" maxlength="80" placeholder="Ex.: Colete" required />
+                <input id="p_nome" maxlength="80" required />
               </div>
               <div class="field">
                 <label for="p_preco">Preço unitário (R$)</label>
@@ -4153,11 +4153,11 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
           <div class="bau-fields">
             <label class="bau-caption-field" for="bauResponsavel">
               Quem está registrando <small>obrigatório: a conta kokusai é usada por várias pessoas</small>
-              <input id="bauResponsavel" type="text" maxlength="40" autocomplete="off" placeholder="Ex.: Kiyotaka" required />
+              <input id="bauResponsavel" type="text" maxlength="40" autocomplete="off" required />
             </label>
             <label class="bau-caption-field" for="bauLegenda">
               Legenda <small>opcional, vale para todas as fotos deste envio</small>
-              <input id="bauLegenda" type="text" maxlength="200" autocomplete="off" placeholder="Ex.: Conferência do baú após a entrega" />
+              <input id="bauLegenda" type="text" maxlength="200" autocomplete="off" />
             </label>
           </div>
           <p class="bau-auto-note">A data e a hora são gravadas automaticamente pelo servidor no momento do envio e não podem ser alteradas.</p>
@@ -4202,7 +4202,7 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
           <form id="receitaForm" class="form-grid">
             <div class="field">
               <label for="r_nome">Nome do craft</label>
-              <input id="r_nome" maxlength="80" placeholder="Ex.: Colete" required />
+              <input id="r_nome" maxlength="80" required />
             </div>
             <div class="field">
               <label for="r_rende">Cada craft rende (unidades)</label>
