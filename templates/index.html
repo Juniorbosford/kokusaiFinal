@@ -47,6 +47,7 @@
         {% if is_admin and metas_enabled %}<button class="nav-link" data-target="metas"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="m12 12 7-7M16 5h3v3"/></svg></span><span>Salas de Meta</span></button>{% endif %}
         <button class="nav-link" data-target="registro-bau"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11V9a8 8 0 0 1 16 0v2"/><rect x="3" y="11" width="18" height="9" rx="2"/><path d="M3 15h18"/><rect x="10.5" y="13.5" width="3" height="3" rx=".7"/></svg></span><span>Registro Baú</span></button>
         <button class="nav-link" data-target="craft"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m14 6 4-4 4 4-4 4"/><path d="m18 6-7 7"/><path d="m5 12 7 7-3 3-7-7 3-3Z"/><path d="m7 14-2 2M10 17l-2 2"/></svg></span><span>Craft</span></button>
+        {% if is_master %}<button class="nav-link" data-target="equipe"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17.5" cy="13.5" r="2"/><path d="M17.5 15.5V21M17.5 18h2"/></svg></span><span>Equipe</span></button>{% endif %}
       </nav>
 
       <div class="user-panel">
@@ -893,6 +894,50 @@
           <div class="recipe-grid" id="recipeGrid"></div>
         </section>
       </section>
+      {% if is_master %}
+      <section class="view" id="equipe">
+        <section class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>Contas da equipe</h3>
+            </div>
+          </div>
+          <p class="meta-members-note">Cada pessoa da Kokusai entra com o próprio usuário. A senha provisória aparece uma vez só: passe para a pessoa e peça para trocar em Meu perfil.</p>
+          <div class="meta-members-layout">
+            <form id="staffAddForm" class="meta-members-form" autocomplete="off">
+              <div class="field">
+                <label for="st_display_name">Nome</label>
+                <input id="st_display_name" maxlength="40" placeholder="ex.: Alfredo" required />
+              </div>
+              <div class="field">
+                <label for="st_username">Usuário de acesso</label>
+                <input id="st_username" maxlength="32" placeholder="ex.: alfredo" autocapitalize="none" required />
+                <small class="field-help">De 3 a 32 caracteres: letras minúsculas, números, ponto, hífen ou _.</small>
+              </div>
+              <div class="field">
+                <label for="st_role">Acesso</label>
+                <select id="st_role">
+                  <option value="admin">Acesso total (registra e edita)</option>
+                  <option value="viewer">Somente visualização</option>
+                </select>
+              </div>
+              <button type="submit" class="primary-btn" id="st_submit">Criar conta</button>
+            </form>
+            <div class="meta-members-list" id="staffList" aria-live="polite">Carregando equipe...</div>
+          </div>
+          <div class="member-secret" id="staffSecret" hidden>
+            <p id="staffSecretText"></p>
+            <div class="member-secret-line">
+              <code id="staffSecretCode"></code>
+              <button type="button" class="ghost-btn" id="staffSecretCopy">Copiar</button>
+              <button type="button" class="ghost-btn" id="staffSecretClose">Fechar</button>
+            </div>
+            <small>Esta senha aparece só agora e não fica salva em lugar nenhum.</small>
+          </div>
+          <div class="feedback" id="staffFeedback" role="status" hidden></div>
+        </section>
+      </section>
+      {% endif %}
     </main>
   </div>
   </div>
@@ -964,7 +1009,8 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/account.js') }}?v=20261007-kiyotaka"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261201-os"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261201-equipe"></script>
   <script src="{{ url_for('static', filename='js/nekutai.js') }}?v=20261201-os"></script>
+  {% if is_master %}<script src="{{ url_for('static', filename='js/equipe.js') }}?v=20261201-equipe"></script>{% endif %}
 </body>
 </html>

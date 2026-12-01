@@ -220,6 +220,10 @@ Copie o hash gerado para `KOKUSAI_PASSWORD_HASH` no Railway e faça um novo depl
 
 O mesmo script gera os hashes dos membros das salas de meta (PBKDF2-SHA256 com 600 mil iterações). Para cadastrar a primeira leva de membros, use o JSON de `META_MEMBERS_JSON` no Railway; depois disso, adicionar e remover pessoas é feito pelo painel. Trocar o hash de alguém no JSON continua valendo como redefinição de senha dessa pessoa. Em desenvolvimento local, use um arquivo `meta_members.local.json` com a mesma lista (ele é ignorado pelo Git). Sem `KOKUSAI_PASSWORD_HASH` localmente, o login do administrador fica desativado.
 
+## Contas da equipe
+
+A conta `kokusai` (compartilhada) tem a aba **Equipe**, onde cria contas pessoais para quem trabalha na Kokusai, com **acesso total** ou **somente visualização**. O site gera uma senha provisória que aparece uma única vez; a pessoa troca a senha em **Meu perfil**. Na mesma aba dá para gerar nova senha e desativar/reativar contas. As contas ficam no banco (tabela `meta_users`, papel `admin` ou `viewer`), então não há senha no repositório nem em variável do Railway.
+
 ## Regras principais
 
 - Encomendas pendentes permanecem em **Encomendas**.
