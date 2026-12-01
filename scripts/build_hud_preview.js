@@ -255,7 +255,8 @@ function buildStandalonePreview(previewHtml) {
   const appJs = fs.readFileSync(path.join(projectRoot, "static", "js", "app.js"), "utf8");
   const accountCss = fs.readFileSync(path.join(projectRoot, "static", "css", "account.css"), "utf8");
   const accountJs = fs.readFileSync(path.join(projectRoot, "static", "js", "account.js"), "utf8");
-  const osCss = fs.readFileSync(path.join(projectRoot, "static", "css", "nekutai.css"), "utf8");
+  const osCss = fs.readFileSync(path.join(projectRoot, "static", "css", "nekutai.css"), "utf8")
+    .replace("../images/nekutai-bg.webp", fileDataUri("static/images/nekutai-bg.webp"));
   const osJs = fs.readFileSync(path.join(projectRoot, "static", "js", "nekutai.js"), "utf8");
   const embeddedImages = [
     "static/images/kokusai-logo.webp",

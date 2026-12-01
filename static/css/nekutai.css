@@ -2,7 +2,7 @@
  * Kokusai-OS — camada visual no padrão da Nekutai (dez/2026)
  * ------------------------------------------------------------------
  * Carregada por último. Transforma o painel num "tablet": fundo com
- * pincelada e ensō, lema vertical à esquerda, barra superior (conta,
+ * a arte da Nekutai (static/images/nekutai-bg.webp), barra superior (conta,
  * relógio, sair), conteúdo numa janela flutuante e dock de atalhos à
  * direita. Não muda nenhuma regra de negócio; só aparência.
  * Estrutura dos componentes continua no style.css/hud.css.
@@ -40,53 +40,14 @@ body{background:var(--sumi-950)}
 h1,h2,h3{letter-spacing:0}
 
 /* ------------------------------------------------------------------ */
-/* Fundo: pincelada, ensō com a marca, circuitos, lema vertical        */
+/* Fundo: a arte original do sistema Nekutai (marca, ensō, pinceladas,  */
+/* lema vertical e circuitos numa imagem só)                           */
 /* ------------------------------------------------------------------ */
-.nk-wallpaper{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
-.nk-streak{position:absolute;border-radius:50%;transform:rotate(-38deg);filter:blur(1.5px)}
-.nk-streak-ink{
-  left:18vw;top:30vh;width:95vw;height:200px;
-  background:
-    repeating-linear-gradient(0deg,rgba(0,0,0,.45) 0 2px,transparent 2px 7px),
-    linear-gradient(90deg,transparent,rgba(70,70,70,.22) 25%,rgba(60,60,60,.14) 70%,transparent);
+.nk-wallpaper{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:#0b0b0b url("../images/nekutai-bg.webp") center/cover no-repeat;
 }
-.nk-streak-red{
-  left:30vw;top:62vh;width:90vw;height:170px;
-  background:
-    repeating-linear-gradient(0deg,rgba(0,0,0,.5) 0 2px,transparent 2px 6px),
-    linear-gradient(90deg,transparent 2%,rgba(150,14,28,.5) 28%,rgba(120,10,22,.38) 62%,transparent 96%);
-}
-.nk-streak{
-  -webkit-mask-image:linear-gradient(0deg,transparent,#000 22%,#000 70%,transparent);
-  mask-image:linear-gradient(0deg,transparent,#000 22%,#000 70%,transparent);
-}
-.nk-circuit{position:absolute;stroke:rgba(150,24,36,.38);stroke-width:1.3}
-.nk-circuit circle{fill:#b3131f;stroke:none}
-.nk-circuit-tr{top:40px;right:30px;width:200px}
-.nk-circuit-bl{bottom:0;left:0;width:320px}
-.nk-circuit-br{bottom:30px;right:0;width:260px}
-.nk-enso{position:absolute;top:calc(var(--nk-bar-h) + 30px);right:40px;width:min(560px,40vw);aspect-ratio:1}
-.nk-enso svg{position:absolute;inset:0;width:100%;height:100%}
-.nk-enso img{position:absolute;left:24%;top:22%;width:54%;height:auto;filter:saturate(.85) brightness(.82)}
-
-.nk-motto{
-  position:fixed;left:62px;top:50%;z-index:1;
-  display:flex;flex-direction:column;align-items:center;gap:14px;
-  transform:translateY(-46%);
-  pointer-events:none;user-select:none;
-}
-.nk-motto span{
-  color:#6c6c6c;
-  font-family:var(--font-jp);
-  font-size:36px;font-weight:600;line-height:1.2;text-align:center;
-}
-.nk-motto i{display:block;width:12px;height:1px;background:var(--laca-hi);opacity:.8}
-.nk-hanko{
-  margin-top:10px;padding:8px 5px;
-  border:2px solid var(--laca-hi);border-radius:6px;
-  color:var(--laca-hi);
-  font-family:var(--font-jp);font-size:24px;font-weight:800;line-height:1.12;text-align:center;
-}
+.login-page .nk-wallpaper::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.45)}
 
 /* ------------------------------------------------------------------ */
 /* Barra superior                                                      */
@@ -280,7 +241,6 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
 /* Login: marca no centro, campos escuros com ícone                     */
 /* ------------------------------------------------------------------ */
 .login-page{background:var(--sumi-950)}
-.login-page .nk-enso{opacity:.5}
 .login-page .login-shell{position:relative;z-index:2;width:min(430px,100%)}
 .login-page .login-card{padding:0;overflow:visible;border:0;background:none;box-shadow:none}
 .login-page .login-card::before,.login-page .login-card .hanko{display:none}
@@ -321,8 +281,6 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
 /* Telas menores                                                       */
 /* ------------------------------------------------------------------ */
 @media (max-width:1380px){
-  .nk-motto{left:34px}
-  .nk-motto span{font-size:28px}
   .nk-window{left:120px;right:132px}
   .nk-dock{right:18px;padding:12px 10px;gap:10px}
   .nk-dock-btn{width:62px;height:62px}
@@ -330,7 +288,6 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
   .nk-window .sidebar{padding-left:12px;padding-right:12px}
 }
 @media (max-width:1180px){
-  .nk-motto{display:none}
   .nk-window,.nk-max .nk-window{left:16px;right:112px}
   .nk-dock-btn{width:56px;height:56px}
   .nk-window .app-shell,.nk-window .meta-room-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
@@ -338,11 +295,11 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
 }
 @media (max-width:900px){
   :root{--nk-bar-h:50px}
-  .nk-dock,.nk-circuit,.nk-streak-ink,.nk-window-controls{display:none}
+  .nk-dock,.nk-window-controls{display:none}
   .nk-bar{position:sticky;padding:0 14px;font-size:.84rem}
   .nk-os-name{display:none}
   .nk-bar-right{gap:6px}
-  .nk-enso{right:-60px;width:320px;opacity:.55}
+  .nk-wallpaper{background-position:78% center}
   .nk-window,.nk-max .nk-window{position:relative;inset:auto;overflow:visible;border:0;border-radius:0;box-shadow:none;background:transparent}
   .nk-titlebar{height:44px;padding:0 16px;background:rgba(42,42,42,.92)}
   .nk-window .app-shell,.nk-window .meta-room-shell{min-height:calc(100vh - 94px)}
