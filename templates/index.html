@@ -555,8 +555,13 @@
                 <input id="p_nome" maxlength="80" required />
               </div>
               <div class="field">
-                <label for="p_preco">Preço unitário (R$)</label>
+                <label for="p_preco">Preço base (R$)</label>
                 <input id="p_preco" type="number" min="0" step="0.01" placeholder="0,00" />
+              </div>
+              <div class="field">
+                <label for="p_multiplicador">Multiplicador padrão</label>
+                <select id="p_multiplicador" data-multiplier-select></select>
+                <small class="field-hint" id="p_preco_final">Valor de venda: preço × multiplicador.</small>
               </div>
               <div class="field field-full">
                 <label for="p_descricao">Descrição</label>
@@ -570,6 +575,12 @@
                 <label class="check-line" for="p_ativo">
                   <input id="p_ativo" type="checkbox" checked />
                   <span>Disponível para venda e encomenda</span>
+                </label>
+              </div>
+              <div class="field">
+                <label class="check-line" for="p_so_alianca">
+                  <input id="p_so_alianca" type="checkbox" />
+                  <span>Vendido apenas para a aliança</span>
                 </label>
               </div>
               <div class="form-actions">
