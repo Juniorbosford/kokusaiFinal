@@ -774,6 +774,13 @@ function iniciarEdicaoEncomenda(id){
     if(!card) return;
     card.querySelector("[data-temp-qty]").value = produto.quantidade || "";
     card.querySelector("[data-temp-val]").value = produto.valor_unitario ?? "";
+    // Mostra o multiplicador que bate com o valor salvo, quando ele for exato (ex.: 1,5x).
+    const base = Number(card.dataset.tempBase || 0);
+    const multSelect = card.querySelector("[data-temp-mult]");
+    const ratio = base > 0 ? Number(produto.valor_unitario || 0) / base : 0;
+    if(multSelect && ratio >= 0.1 && ratio <= 4 && Math.abs(Math.round(ratio * 10) / 10 - ratio) < 0.001){
+      multSelect.value = String(normalizeMultiplier(ratio));
+    }
   });
 
   document.getElementById("e_para_quando").value = orderDeadlineInputValue(item);
@@ -2911,6 +2918,33 @@ const produtoCancelEditBtn = document.getElementById("produtoCancelEditBtn");
 let produtosCatalogo = [];
 let produtoEmEdicaoId = null;
 
+// Multiplicador de preço: vai de 0.1x até 4x, de 0.1 em 0.1.
+const PRODUTO_MULTIPLICADORES = Array.from({length:40}, (_, index) => Number(((index + 1) / 10).toFixed(1)));
+
+function normalizeMultiplier(value){
+  const number = Number(String(value ?? "").replace(",", "."));
+  if(!Number.isFinite(number) || number <= 0) return 1;
+  return Math.min(4, Math.max(0.1, Math.round(number * 10) / 10));
+}
+
+function multiplierLabel(value){
+  return `${String(normalizeMultiplier(value)).replace(".", ",")}x`;
+}
+
+function multiplierOptionsHtml(selected = 1){
+  const current = normalizeMultiplier(selected);
+  return PRODUTO_MULTIPLICADORES.map(value => `<option value="${value}"${value === current ? " selected" : ""}>${multiplierLabel(value)}</option>`).join("");
+}
+
+function produtoPrecoFinal(item){
+  return Math.round(Number(item?.preco || 0) * normalizeMultiplier(item?.multiplicador) * 100) / 100;
+}
+
+function produtoPorNome(nome){
+  const key = normalizeFamilyFlyerKey(nome);
+  return produtosCatalogo.find(item => normalizeFamilyFlyerKey(item.nome) === key) || null;
+}
+
 function produtosDisponiveis(){
   return produtosCatalogo.filter(item => item.ativo);
 }
@@ -2952,12 +2986,18 @@ function renderTempOrderItems(extraNames = [], {keepTyped = true} = {}){
   if(!box) return;
   const typed = keepTyped ? new Map(tempOrderCards().map(card => [
     normalizeFamilyFlyerKey(card.dataset.tempOrderItem),
-    {quantidade:card.querySelector("[data-temp-qty]")?.value || "", valor:card.querySelector("[data-temp-val]")?.value || ""},
+    {
+      quantidade:card.querySelector("[data-temp-qty]")?.value || "",
+      valor:card.querySelector("[data-temp-val]")?.value || "",
+      multiplicador:card.querySelector("[data-temp-mult]")?.value || "",
+    },
   ])) : new Map();
-  const entries = produtosDisponiveis().map(item => ({nome:item.nome, preco:item.preco, catalogo:true}));
+  const entries = produtosDisponiveis().map(item => ({
+    nome:item.nome, preco:item.preco, multiplicador:item.multiplicador, soAlianca:Boolean(item.so_alianca), catalogo:true,
+  }));
   extraNames.forEach(nome => {
     if(!entries.some(entry => normalizeFamilyFlyerKey(entry.nome) === normalizeFamilyFlyerKey(nome))){
-      entries.push({nome, preco:"", catalogo:false});
+      entries.push({nome, preco:"", multiplicador:1, soAlianca:false, catalogo:false});
     }
   });
   if(!entries.length){
@@ -2965,40 +3005,62 @@ function renderTempOrderItems(extraNames = [], {keepTyped = true} = {}){
     updatePreviewEncomenda();
     return;
   }
-  box.innerHTML = entries.map(({nome, preco, catalogo}) => {
+  box.innerHTML = entries.map(({nome, preco, multiplicador, soAlianca, catalogo}) => {
     const slug = tempItemSlug(nome);
     const note = catalogo ? "" : ' <small class="order-item-note">fora do catálogo</small>';
-    const price = catalogo && Number(preco) > 0 ? String(preco) : "";
-    return `<div class="order-item-card" data-temp-order-item="${escapeHtml(nome)}">
+    const alliance = soAlianca ? ' <small class="alliance-only-badge">Só aliança</small>' : "";
+    const hasBase = catalogo && Number(preco) > 0;
+    const price = hasBase ? String(produtoPrecoFinal({preco, multiplicador})) : "";
+    const multiplierField = hasBase
+      ? `<label for="e_temp_${slug}_mult">Multiplicador
+          <select id="e_temp_${slug}_mult" data-temp-mult>${multiplierOptionsHtml(multiplicador)}</select>
+        </label>`
+      : "";
+    return `<div class="order-item-card${soAlianca ? " alliance-only" : ""}" data-temp-order-item="${escapeHtml(nome)}" data-temp-base="${hasBase ? escapeHtml(String(preco)) : ""}">
       <div class="order-item-title">
-        <strong>${productIconHtml(nome)}${escapeHtml(nome)}${note}</strong>
+        <strong>${productIconHtml(nome)}${escapeHtml(nome)}${note}${alliance}</strong>
         <span data-temp-subtotal>R$ 0,00</span>
       </div>
-      <div class="order-item-fields">
+      <div class="order-item-fields${hasBase ? " with-multiplier" : ""}">
         <label for="e_temp_${slug}_quantidade">Quantidade
           <input id="e_temp_${slug}_quantidade" data-temp-qty type="number" min="0" step="1" placeholder="0" />
         </label>
+        ${multiplierField}
         <label for="e_temp_${slug}_valor">Valor unitário
           <input id="e_temp_${slug}_valor" data-temp-val type="number" min="0" step="0.01" placeholder="0,00" value="${escapeHtml(price)}" />
         </label>
       </div>
+      ${hasBase ? `<small class="order-item-base">Preço base ${escapeHtml(currency(preco))}</small>` : ""}
     </div>`;
   }).join("");
   tempOrderCards().forEach(card => {
     const old = typed.get(normalizeFamilyFlyerKey(card.dataset.tempOrderItem));
     if(!old) return;
     card.querySelector("[data-temp-qty]").value = old.quantidade;
+    const multSelect = card.querySelector("[data-temp-mult]");
+    if(multSelect && old.multiplicador !== "") multSelect.value = String(normalizeMultiplier(old.multiplicador));
     if(old.valor !== "") card.querySelector("[data-temp-val]").value = old.valor;
   });
   updatePreviewEncomenda();
 }
 
 document.getElementById("e_temp_items")?.addEventListener("input", updatePreviewEncomenda);
+// Trocar o multiplicador recalcula o valor unitário sozinho (preço base × multiplicador).
+document.getElementById("e_temp_items")?.addEventListener("change", event => {
+  const select = event.target.closest("[data-temp-mult]");
+  if(!select) return;
+  const card = select.closest("[data-temp-order-item]");
+  const base = Number(card?.dataset.tempBase || 0);
+  const valor = card?.querySelector("[data-temp-val]");
+  if(!valor || !(base > 0)) return;
+  valor.value = String(Math.round(base * normalizeMultiplier(select.value) * 100) / 100);
+  updatePreviewEncomenda();
+});
 
 function renderVendaQuickProducts(){
   if(!movQuickProducts) return;
   const items = produtosDisponiveis();
-  movQuickProducts.innerHTML = items.map(item => `<button type="button" class="quick-product-btn" data-quick-produto="${escapeHtml(item.id)}">${productIconHtml(item.nome)}${escapeHtml(item.nome)}${Number(item.preco) > 0 ? ` <small>${escapeHtml(currency(item.preco))}</small>` : ""}</button>`).join("");
+  movQuickProducts.innerHTML = items.map(item => `<button type="button" class="quick-product-btn" data-quick-produto="${escapeHtml(item.id)}">${productIconHtml(item.nome)}${escapeHtml(item.nome)}${Number(item.preco) > 0 ? ` <small>${escapeHtml(currency(produtoPrecoFinal(item)))}</small>` : ""}</button>`).join("");
   movQuickProducts.hidden = items.length === 0;
 }
 
@@ -3025,7 +3087,12 @@ function renderProdutos(){
             ${canWrite ? `<button type="button" class="family-quick-delete" data-apagar-produto="${escapeHtml(item.id)}">Remover</button>` : ""}
           </div>
         </div>
-        <div class="family-responsible-card"><span>Preço unitário</span><strong>${Number(item.preco) > 0 ? escapeHtml(currency(item.preco)) : "A definir"}</strong></div>
+        ${item.so_alianca ? '<span class="alliance-only-badge">Só aliança</span>' : ""}
+        <div class="product-price-grid">
+          <div class="family-responsible-card"><span>Preço base</span><strong>${Number(item.preco) > 0 ? escapeHtml(currency(item.preco)) : "A definir"}</strong></div>
+          <div class="family-responsible-card"><span>Multiplicador</span><strong>${escapeHtml(multiplierLabel(item.multiplicador))}</strong></div>
+          <div class="family-responsible-card"><span>Valor de venda</span><strong>${Number(item.preco) > 0 ? escapeHtml(currency(produtoPrecoFinal(item))) : "A definir"}</strong></div>
+        </div>
         ${item.descricao ? `<p class="family-note">${escapeHtml(item.descricao)}</p>` : ""}
         ${canWrite && item.foto_url ? `<div class="family-actions"><button type="button" class="family-flyer-delete-btn" data-remover-foto-produto="${escapeHtml(item.id)}">Remover foto</button></div>` : ""}
       </div>
@@ -3061,15 +3128,36 @@ movQuickProducts?.addEventListener("click", event => {
   const usePrice = movTipo === "venda" && Number(item.preco) > 0;
   const valor = document.getElementById("m_valor_unitario");
   if(valor && usePrice){
-    valor.value = item.preco;
+    valor.value = produtoPrecoFinal(item);
     updatePreviewMov();
   }
   document.getElementById(usePrice ? "m_quantidade" : "m_valor_unitario")?.focus();
 });
 
+function updateProdutoPrecoFinal(){
+  const hint = document.getElementById("p_preco_final");
+  if(!hint) return;
+  const preco = Number(inputValue("p_preco") || 0);
+  const multiplicador = normalizeMultiplier(inputValue("p_multiplicador") || 1);
+  hint.textContent = preco > 0
+    ? `Valor de venda: ${currency(produtoPrecoFinal({preco, multiplicador}))} (${currency(preco)} × ${multiplierLabel(multiplicador)})`
+    : "Valor de venda: preço × multiplicador.";
+}
+
+function fillProdutoMultiplierSelect(value){
+  const select = document.getElementById("p_multiplicador");
+  if(select) select.innerHTML = multiplierOptionsHtml(value);
+  updateProdutoPrecoFinal();
+}
+
+fillProdutoMultiplierSelect(1);
+document.getElementById("p_preco")?.addEventListener("input", updateProdutoPrecoFinal);
+document.getElementById("p_multiplicador")?.addEventListener("change", updateProdutoPrecoFinal);
+
 function resetProdutoForm(){
   produtoEmEdicaoId = null;
   produtoForm?.reset();
+  fillProdutoMultiplierSelect(1);
   const ativo = document.getElementById("p_ativo");
   if(ativo) ativo.checked = true;
   if(produtoSubmitBtn) produtoSubmitBtn.textContent = "Adicionar produto";
@@ -3084,6 +3172,9 @@ function iniciarEdicaoProduto(id){
   produtoEmEdicaoId = id;
   document.getElementById("p_nome").value = item.nome || "";
   document.getElementById("p_preco").value = Number(item.preco) > 0 ? item.preco : "";
+  fillProdutoMultiplierSelect(item.multiplicador);
+  const soAlianca = document.getElementById("p_so_alianca");
+  if(soAlianca) soAlianca.checked = Boolean(item.so_alianca);
   document.getElementById("p_descricao").value = item.descricao || "";
   document.getElementById("p_ativo").checked = Boolean(item.ativo);
   document.getElementById("p_foto").value = "";
@@ -3105,6 +3196,8 @@ produtoForm?.addEventListener("submit", async (e) => {
   const payload = {
     nome:inputValue("p_nome").trim(),
     preco:inputValue("p_preco").trim(),
+    multiplicador:inputValue("p_multiplicador") || "1",
+    so_alianca:Boolean(document.getElementById("p_so_alianca")?.checked),
     descricao:inputValue("p_descricao").trim(),
     ativo:Boolean(document.getElementById("p_ativo")?.checked),
   };

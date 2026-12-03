@@ -318,3 +318,18 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
   .nk-window,.nk-boot,.nk-term-bar i{transition:none}
   .nk-term-lines li{animation:none}
 }
+
+/* Preço base × multiplicador e itens vendidos só para a aliança (03/12/2026) */
+.alliance-only-badge{display:inline-flex;align-items:center;margin-left:6px;padding:2px 8px;border-radius:999px;
+  border:1px solid rgba(95,227,230,.35);background:rgba(95,227,230,.08);color:var(--nk-cyan);
+  font-size:.66rem;font-weight:600;letter-spacing:.02em;vertical-align:middle;white-space:nowrap;line-height:1.5}
+.family-card > .family-card-content > .alliance-only-badge{margin:10px 0 0}
+.order-item-card.alliance-only{border-color:rgba(95,227,230,.25)}
+.order-item-fields.with-multiplier{grid-template-columns:repeat(2,minmax(0,1fr))}
+.order-item-fields.with-multiplier label:last-child{grid-column:1/-1}
+.order-item-fields select{width:100%}
+.order-item-base{display:block;margin-top:8px;color:var(--ash-2);font-size:.72rem}
+.field-hint{display:block;margin-top:6px;color:var(--ash);font-size:.74rem}
+.product-price-grid{display:grid;grid-template-columns:1fr;gap:6px;margin-top:12px}
+.product-price-grid .family-responsible-card{margin-top:0;display:flex;align-items:center;justify-content:space-between}
+.product-price-grid .family-responsible-card span{white-space:nowrap}

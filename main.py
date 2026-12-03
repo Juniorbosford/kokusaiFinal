@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.12.01-equipe-e-craft"
+APP_RELEASE = "2026.12.03-precos-multiplicador"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -836,6 +836,66 @@ CATALOG_SEED_ATTACHMENTS = [
 ]
 WEAPON_DESCRIPTIONS = {"rifle": "Arma · munição de rifle", "pistola": "Arma · munição de pistola"}
 
+# Multiplicador do produto: o valor de venda é preço base × multiplicador (de 0.1x a 4x).
+PRODUTO_EXTRA_COLUMNS = {
+    "multiplicador": "REAL NOT NULL DEFAULT 1",
+    "so_alianca": "INTEGER NOT NULL DEFAULT 0",
+}
+PRODUTO_MULTIPLIER_MIN = 0.1
+PRODUTO_MULTIPLIER_MAX = 4.0
+
+# Tabela de preços enviada pelo Junior em 03/12/2026. Entra uma única vez por banco (chave em
+# catalogo_seeds); depois disso os preços são editados na aba Produtos.
+# (nome, preço base, multiplicador padrão, só aliança, descrição se o produto ainda não existir)
+PRICE_SEED_KEY = "2026-12-precos"
+PRICE_SEED_ITEMS = [
+    ("AK-103", 61000, 1.0, False, WEAPON_DESCRIPTIONS["rifle"]),
+    ("Tar-21", 74000, 1.2, False, WEAPON_DESCRIPTIONS["rifle"]),
+    ("G36C", 94000, 1.3, False, WEAPON_DESCRIPTIONS["rifle"]),
+    ("Sig Sauer", 120000, 1.5, False, WEAPON_DESCRIPTIONS["rifle"]),
+    ("Scar-H", 201000, 1.0, True, WEAPON_DESCRIPTIONS["rifle"]),
+    ("M1911", 23000, 1.5, False, WEAPON_DESCRIPTIONS["pistola"]),
+    ("M1922", 22000, 1.5, False, WEAPON_DESCRIPTIONS["pistola"]),
+    ("FN Five Seven", 35000, 1.5, False, WEAPON_DESCRIPTIONS["pistola"]),
+    ("Empunhadura", 1225, 1.0, True, "Attachment"),
+    ("Lanterna Tática", 1250, 1.0, True, "Attachment"),
+    ("Mira Holográfica", 1185, 1.0, True, "Attachment"),
+    ("Pente Estendido", 3250, 1.0, True, "Attachment"),
+    ("Silenciador", 3250, 1.0, True, "Attachment"),
+]
+
+
+def apply_price_seed(cursor, now_text):
+    cursor.execute(meta_sql("SELECT chave FROM catalogo_seeds WHERE chave = ?"), (PRICE_SEED_KEY,))
+    if cursor.fetchone():
+        return []
+    cursor.execute(meta_sql("SELECT id, nome FROM produtos WHERE arquivado = 0"))
+    by_name = {normalized_lookup_key(row[1]): row[0] for row in cursor.fetchall()}
+    changed = []
+    for nome, preco, multiplicador, so_alianca, descricao in PRICE_SEED_ITEMS:
+        produto_id = by_name.get(normalized_lookup_key(nome))
+        if produto_id:
+            cursor.execute(
+                meta_sql("UPDATE produtos SET preco = ?, multiplicador = ?, so_alianca = ?, updated_at = ? WHERE id = ?"),
+                (preco, multiplicador, 1 if so_alianca else 0, now_text, produto_id),
+            )
+            changed.append(f"preço {nome}")
+        else:
+            cursor.execute(
+                meta_sql(
+                    "INSERT INTO produtos (id, nome, preco, multiplicador, so_alianca, descricao, ativo, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)"
+                ),
+                (f"PROD-{uuid.uuid4().hex[:16].upper()}", nome, preco, multiplicador, 1 if so_alianca else 0,
+                 descricao, now_text, now_text),
+            )
+            changed.append(f"produto {nome}")
+    cursor.execute(
+        meta_sql("INSERT INTO catalogo_seeds (chave, aplicado_em) VALUES (?, ?)"),
+        (PRICE_SEED_KEY, now_text),
+    )
+    return changed
+
 
 def apply_catalog_seed(cursor, now_text):
     cursor.execute(meta_sql("SELECT chave FROM catalogo_seeds WHERE chave = ?"), (CATALOG_SEED_KEY,))
@@ -1029,6 +1089,7 @@ def ensure_meta_database_ready():
             ensure_table_columns(cursor, "bau_registros", BAU_EXTRA_COLUMNS)
             ensure_table_columns(cursor, "meta_submissions", META_SUBMISSION_EXTRA_COLUMNS)
             ensure_table_columns(cursor, "meta_photos", META_PHOTO_EXTRA_COLUMNS)
+            ensure_table_columns(cursor, "produtos", PRODUTO_EXTRA_COLUMNS)
 
             created_at = format_timestamp()
             # META_MEMBERS_JSON só CADASTRA quem ainda não existe no banco. Quem entra e quem
@@ -1062,6 +1123,7 @@ def ensure_meta_database_ready():
             migrated_weeks = migrate_legacy_meta_weeks(connection)
             repaired_photos = repair_meta_photo_week_assignments(connection)
             catalog_added = apply_catalog_seed(cursor, created_at)
+            catalog_added += apply_price_seed(cursor, created_at)
             connection.commit()
             _meta_db_ready = True
             if renamed_usernames:
@@ -5334,11 +5396,35 @@ def serialize_produto(row):
         "id": row["id"],
         "nome": row["nome"],
         "preco": float(row.get("preco") or 0),
+        "multiplicador": produto_multiplier(row.get("multiplicador")),
+        "so_alianca": bool(row.get("so_alianca")),
         "descricao": row.get("descricao") or "",
         "ativo": bool(row.get("ativo")),
         "foto_url": url_for("produto_foto_file", produto_id=row["id"], v=foto_key.rsplit("/", 1)[-1][:12]) if foto_key else "",
         "updated_at": row.get("updated_at") or "",
     }
+
+
+def produto_multiplier(value):
+    try:
+        number = round(float(value), 2)
+    except (TypeError, ValueError):
+        return 1.0
+    if not math.isfinite(number):
+        return 1.0
+    return min(PRODUTO_MULTIPLIER_MAX, max(PRODUTO_MULTIPLIER_MIN, number))
+
+
+def clean_produto_multiplier(value):
+    if value in (None, ""):
+        return 1.0
+    try:
+        number = round(float(str(value).replace(",", ".")), 2)
+    except (TypeError, ValueError):
+        raise ValueError("Multiplicador inválido.")
+    if not math.isfinite(number) or number < PRODUTO_MULTIPLIER_MIN or number > PRODUTO_MULTIPLIER_MAX:
+        raise ValueError("O multiplicador precisa ficar entre 0.1x e 4x.")
+    return number
 
 
 def validate_produto_payload(data):
@@ -5347,6 +5433,8 @@ def validate_produto_payload(data):
     return {
         "nome": clean_plain_text(data.get("nome"), "Nome do produto", PRODUTO_MAX_NAME_LENGTH, required=True),
         "preco": clean_money_value(data.get("preco"), "Preço"),
+        "multiplicador": clean_produto_multiplier(data.get("multiplicador")),
+        "so_alianca": 1 if normalize_flag(data.get("so_alianca")) else 0,
         "descricao": clean_plain_text(data.get("descricao"), "Descrição", PRODUTO_MAX_DESCRIPTION_LENGTH),
         "ativo": 1 if normalize_flag(data.get("ativo", True)) else 0,
     }
@@ -5360,7 +5448,8 @@ def produto_name_taken(nome, exclude_id=""):
 
 def get_produto_row(produto_id):
     return meta_query_one(
-        "SELECT id, nome, preco, descricao, foto_key, ativo, updated_at FROM produtos WHERE id = ? AND arquivado = 0",
+        "SELECT id, nome, preco, multiplicador, so_alianca, descricao, foto_key, ativo, updated_at FROM produtos "
+        "WHERE id = ? AND arquivado = 0",
         (produto_id,),
     )
 
@@ -5370,7 +5459,8 @@ def get_produto_row(produto_id):
 def list_produtos():
     try:
         rows = meta_query_all(
-            "SELECT id, nome, preco, descricao, foto_key, ativo, updated_at FROM produtos WHERE arquivado = 0"
+            "SELECT id, nome, preco, multiplicador, so_alianca, descricao, foto_key, ativo, updated_at FROM produtos "
+            "WHERE arquivado = 0"
         )
         items = sorted((serialize_produto(row) for row in rows), key=lambda item: normalized_lookup_key(item["nome"]))
         return json_no_store({"ok": True, "items": items})
@@ -5389,8 +5479,10 @@ def create_produto():
         produto_id = f"PROD-{uuid.uuid4().hex[:16].upper()}"
         now = format_timestamp()
         meta_execute(
-            "INSERT INTO produtos (id, nome, preco, descricao, ativo, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (produto_id, payload["nome"], payload["preco"], payload["descricao"], payload["ativo"], now, now),
+            "INSERT INTO produtos (id, nome, preco, multiplicador, so_alianca, descricao, ativo, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (produto_id, payload["nome"], payload["preco"], payload["multiplicador"], payload["so_alianca"],
+             payload["descricao"], payload["ativo"], now, now),
         )
         return jsonify({"ok": True, "message": "Produto adicionado.", "id": produto_id}), 201
     except ValueError as error:
@@ -5410,8 +5502,10 @@ def update_produto(produto_id):
         if produto_name_taken(payload["nome"], exclude_id=produto_id):
             return error_response("Já existe outro produto com esse nome.", 409)
         meta_execute(
-            "UPDATE produtos SET nome = ?, preco = ?, descricao = ?, ativo = ?, updated_at = ? WHERE id = ?",
-            (payload["nome"], payload["preco"], payload["descricao"], payload["ativo"], format_timestamp(), produto_id),
+            "UPDATE produtos SET nome = ?, preco = ?, multiplicador = ?, so_alianca = ?, descricao = ?, ativo = ?, "
+            "updated_at = ? WHERE id = ?",
+            (payload["nome"], payload["preco"], payload["multiplicador"], payload["so_alianca"], payload["descricao"],
+             payload["ativo"], format_timestamp(), produto_id),
         )
         return jsonify({"ok": True, "message": "Produto atualizado.", "id": produto_id})
     except ValueError as error:
