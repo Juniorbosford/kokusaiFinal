@@ -133,6 +133,9 @@ const relatorioTable = document.getElementById("relatorioTable");
 const relatorioPodio = document.getElementById("relatorioPodio");
 let ultimoRelatorio = null;
 let encomendaEmEdicaoId = null;
+// true quando o formulário está corrigindo uma encomenda já entregue (baixada).
+let encomendaEdicaoEntregue = false;
+let encomendasEntreguesCache = [];
 let encomendasCache = [];
 let encomendasFiltroAtivo = "all";
 const reunioesGrid = document.getElementById("reunioesGrid");
@@ -457,6 +460,7 @@ function updatePreviewEncomenda(){
 
 function resetEncomendaForm(){
   encomendaEmEdicaoId = null;
+  setEncomendaEdicaoEntregue(false);
   encomendaForm?.reset();
   renderFamilySelectionSummary(null, encomendaFamilySummary);
   renderTempOrderItems([], {keepTyped:false});
@@ -465,6 +469,14 @@ function resetEncomendaForm(){
   if(encomendaCancelEditBtn) encomendaCancelEditBtn.hidden = true;
   setText("encomendaFormKicker", "Nova encomenda");
   setText("encomendaFormTitle", "Dados da encomenda");
+}
+
+function setEncomendaEdicaoEntregue(active){
+  encomendaEdicaoEntregue = Boolean(active);
+  const priorityCard = document.getElementById("e_prioridade_card");
+  if(priorityCard) priorityCard.hidden = encomendaEdicaoEntregue;
+  const deadline = document.getElementById("e_para_quando");
+  if(deadline) deadline.required = !encomendaEdicaoEntregue;
 }
 
 function familyForOrder(item){
@@ -749,9 +761,11 @@ encomendasAdvancedToggle?.addEventListener("click", () => {
   encomendasAdvancedToggle.textContent = willOpen ? "Ocultar filtros" : "Filtros avançados";
 });
 
-function iniciarEdicaoEncomenda(id){
-  const item = encomendasCache.find(encomenda => encomenda.id === id);
+function iniciarEdicaoEncomenda(id, {entregue = false} = {}){
+  const source = entregue ? encomendasEntreguesCache : encomendasCache;
+  const item = source.find(encomenda => encomenda.id === id);
   if(!item || !encomendaForm) return;
+  setEncomendaEdicaoEntregue(entregue);
 
   const itens = Array.isArray(item.itens) ? item.itens : [];
   const family = familyForOrder(item);
@@ -797,9 +811,11 @@ function iniciarEdicaoEncomenda(id){
 
   if(encomendaSubmitBtn) encomendaSubmitBtn.textContent = "Salvar alterações";
   if(encomendaCancelEditBtn) encomendaCancelEditBtn.hidden = false;
-  setText("encomendaFormKicker", "Editar encomenda");
+  setText("encomendaFormKicker", entregue ? `Corrigir encomenda entregue${item.entregue_em ? ` em ${String(item.entregue_em).replace(/(\d{1,2}:\d{2}):\d{2}$/, "$1")}` : ""}` : "Editar encomenda");
   setText("encomendaFormTitle", family ? `${family.icone || "🤝"} ${family.nome}` : (item.familia_nome || item.quem_pediu || "Atualizar encomenda"));
-  setFeedback(encomendaFeedback, "Edite os campos e clique em Salvar alterações.");
+  setFeedback(encomendaFeedback, entregue
+    ? "Corrija o que estiver errado e clique em Salvar alterações. As vendas desta encomenda serão atualizadas."
+    : "Edite os campos e clique em Salvar alterações.");
   setDisclosurePanelOpen("encomendaEntryPanel", true, true);
 }
 
@@ -877,17 +893,21 @@ encomendaForm?.addEventListener("submit", async (e) => {
     return;
   }
   const selectedFamily = familiasCache.find(item => item.id === familiaId);
-  if(selectedFamily && !familyMarketInfo(selectedFamily).open){
+  if(!encomendaEdicaoEntregue && selectedFamily && !familyMarketInfo(selectedFamily).open){
     setFeedback(encomendaFeedback, `${selectedFamily.nome}: ${familyMarketInfo(selectedFamily).detail}.`, true);
     return;
   }
-  const itens = tempOrderCards().map(card => ({
+  if(!tempOrderCards().length){
+    setFeedback(encomendaFeedback, "Nenhum produto cadastrado ainda. O kokusai precisa cadastrar os produtos na aba Produtos.", true);
+    return;
+  }
+  const itens = tempOrderCards().filter(card => !card.hidden).map(card => ({
     produto:card.dataset.tempOrderItem,
     quantidade:Number(card.querySelector("[data-temp-qty]")?.value || 0),
     valor_unitario:Number(card.querySelector("[data-temp-val]")?.value || 0),
   }));
   if(!itens.length){
-    setFeedback(encomendaFeedback, "Nenhum produto cadastrado ainda. O kokusai precisa cadastrar os produtos na aba Produtos.", true);
+    setFeedback(encomendaFeedback, "Clique nos produtos do pedido para escolher o que vai ser vendido.", true);
     return;
   }
 
@@ -919,7 +939,10 @@ encomendaForm?.addEventListener("submit", async (e) => {
   if(encomendaEmEdicaoId){
     try{
       setFeedback(encomendaFeedback, "Salvando alterações...");
-      const {res, data} = await fetchJson(`/api/encomendas/${encodeURIComponent(encomendaEmEdicaoId)}`, {
+      const editUrl = encomendaEdicaoEntregue
+        ? `/api/encomendas/entregues/${encodeURIComponent(encomendaEmEdicaoId)}`
+        : `/api/encomendas/${encodeURIComponent(encomendaEmEdicaoId)}`;
+      const {res, data} = await fetchJson(editUrl, {
         method:"PUT",
         headers:csrfHeaders({"Content-Type":"application/json"}),
         body:JSON.stringify(payload)
@@ -2065,6 +2088,7 @@ relatorioDownloadBtn?.addEventListener("click", () => {
 
 async function loadEncomendas(){
   if(!encomendasTable) return;
+  loadEncomendasEntregues();
 
   const colspan = 9;
   try{
@@ -2084,6 +2108,70 @@ async function loadEncomendas(){
     setTableContent(encomendasTable, `<tr><td colspan="${colspan}">Falha ao carregar encomendas: ${escapeHtml(error.message)}</td></tr>`);
   }
 }
+
+const encomendasEntreguesTable = document.getElementById("encomendasEntreguesTable");
+const entreguesBusca = document.getElementById("entreguesBusca");
+
+async function loadEncomendasEntregues(){
+  if(!encomendasEntreguesTable) return;
+  try{
+    const {res, data} = await fetchJson("/api/encomendas/entregues");
+    if(!res.ok){
+      encomendasEntreguesCache = [];
+      setTableContent(encomendasEntreguesTable, `<tr><td colspan="7">${escapeHtml(data.error || "Erro ao carregar encomendas entregues.")}</td></tr>`);
+      return;
+    }
+    encomendasEntreguesCache = Array.isArray(data) ? data : [];
+    renderEncomendasEntregues();
+  }catch(error){
+    encomendasEntreguesCache = [];
+    setTableContent(encomendasEntreguesTable, `<tr><td colspan="7">Falha ao carregar encomendas entregues: ${escapeHtml(error.message)}</td></tr>`);
+  }
+}
+
+function renderEncomendasEntregues(){
+  if(!encomendasEntreguesTable) return;
+  const term = normalizeFamilyFlyerKey(entreguesBusca?.value);
+  const items = encomendasEntreguesCache.filter(item => !term || normalizeFamilyFlyerKey([
+    item.familia_nome, item.quem_pediu, item.o_que_pediu, item.quem_negociou, item.observacao,
+  ].join(" ")).includes(term));
+  const total = encomendasEntreguesCache.length;
+  setText("entreguesFilterCount", items.length === total
+    ? `${total} ${total === 1 ? "entregue" : "entregues"}`
+    : `${items.length} de ${total} entregues`);
+  if(!total){
+    setTableContent(encomendasEntreguesTable, '<tr><td colspan="7">Nenhuma encomenda entregue ainda.</td></tr>');
+    return;
+  }
+  if(!items.length){
+    setTableContent(encomendasEntreguesTable, '<tr><td colspan="7">Nenhuma encomenda entregue encontrada.</td></tr>');
+    return;
+  }
+  setTableContent(encomendasEntreguesTable, items.map(item => {
+    const family = familyForOrder(item);
+    const familyName = family?.nome || item.familia_nome || item.quem_pediu || "Família não vinculada";
+    const linked = Boolean(family?.id || item.familia_id);
+    const action = canWrite
+      ? `<div class="delivery-actions"><button type="button" class="delivery-edit-btn" data-editar-entregue="${escapeHtml(item.id)}">Editar</button></div>`
+      : '<span class="status-badge success">ENTREGUE</span>';
+    return `<tr>
+      <td>${escapeHtml(String(item.entregue_em || "—").replace(/(\d{1,2}:\d{2}):\d{2}$/, "$1"))}</td>
+      <td>${familyChipHtml(family, {nome:familyName, icone:family?.icone || item.familia_icone || "🤝", responsavel:family?.responsavel_contato || item.familia_responsavel || "", linked})}</td>
+      <td><div class="order-product-cell">${orderItemsHtml(item)}</div></td>
+      <td>${personHtml(item.quem_negociou)}</td>
+      <td>${moneyTypeBadge(item.tipo_dinheiro, item.percentual_dinheiro_sujo)}</td>
+      <td>${currency(item.valor)}</td>
+      <td>${action}</td>
+    </tr>`;
+  }).join(""));
+}
+
+entreguesBusca?.addEventListener("input", renderEncomendasEntregues);
+encomendasEntreguesTable?.addEventListener("click", event => {
+  if(!canWrite) return;
+  const button = event.target.closest("[data-editar-entregue]");
+  if(button) iniciarEdicaoEncomenda(button.dataset.editarEntregue, {entregue:true});
+});
 
 function renderDashEncomendas(){
   const list = document.getElementById("dashEncomendas");
@@ -2979,11 +3067,50 @@ function tempItemSlug(nome){
   return normalizeFamilyFlyerKey(nome).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "item";
 }
 
-// Monta um cartão por produto disponível no formulário de Encomendas, já com o preço do catálogo.
-// extraNames: itens de uma encomenda em edição que não estão mais no catálogo.
+// Produtos escolhidos no pedido (chave normalizada). Só a box desses produtos aparece.
+let pedidoProdutosSelecionados = new Set();
+
+function syncOrderProductSelection(){
+  const chips = document.getElementById("e_product_chips");
+  chips?.querySelectorAll("[data-pick-produto]").forEach(chip => {
+    const active = pedidoProdutosSelecionados.has(chip.dataset.pickProduto);
+    chip.classList.toggle("active", active);
+    chip.setAttribute("aria-pressed", String(active));
+  });
+  let visible = 0;
+  tempOrderCards().forEach(card => {
+    const selected = pedidoProdutosSelecionados.has(normalizeFamilyFlyerKey(card.dataset.tempOrderItem));
+    card.hidden = !selected;
+    if(selected) visible += 1;
+  });
+  const empty = document.getElementById("e_temp_empty");
+  if(empty) empty.hidden = visible > 0 || !tempOrderCards().length;
+}
+
+function toggleOrderProduct(key, forceOn = null){
+  const willSelect = forceOn === null ? !pedidoProdutosSelecionados.has(key) : Boolean(forceOn);
+  const card = tempOrderCards().find(item => normalizeFamilyFlyerKey(item.dataset.tempOrderItem) === key);
+  if(willSelect){
+    pedidoProdutosSelecionados.add(key);
+  }else{
+    pedidoProdutosSelecionados.delete(key);
+    // Tirar o produto do pedido zera a quantidade para ele não ir junto ao salvar.
+    const qty = card?.querySelector("[data-temp-qty]");
+    if(qty) qty.value = "";
+  }
+  syncOrderProductSelection();
+  updatePreviewEncomenda();
+  if(willSelect && forceOn === null) card?.querySelector("[data-temp-qty]")?.focus();
+}
+
+// Monta os chips de produto e uma box por produto (escondida até o produto ser escolhido),
+// já com o preço do catálogo. extraNames: itens de uma encomenda em edição; os que não estão
+// mais no catálogo ganham chip e box próprios.
 function renderTempOrderItems(extraNames = [], {keepTyped = true} = {}){
   const box = document.getElementById("e_temp_items");
+  const chips = document.getElementById("e_product_chips");
   if(!box) return;
+  if(!keepTyped) pedidoProdutosSelecionados = new Set(extraNames.map(nome => normalizeFamilyFlyerKey(nome)));
   const typed = keepTyped ? new Map(tempOrderCards().map(card => [
     normalizeFamilyFlyerKey(card.dataset.tempOrderItem),
     {
@@ -3001,11 +3128,20 @@ function renderTempOrderItems(extraNames = [], {keepTyped = true} = {}){
     }
   });
   if(!entries.length){
+    if(chips) chips.innerHTML = "";
     box.innerHTML = '<div class="family-empty">Nenhum produto disponível. Cadastre os produtos na aba Produtos.</div>';
     updatePreviewEncomenda();
     return;
   }
-  box.innerHTML = entries.map(({nome, preco, multiplicador, soAlianca, catalogo}) => {
+  if(chips){
+    chips.innerHTML = entries.map(({nome, preco, multiplicador, soAlianca, catalogo}) => {
+      const hasBase = catalogo && Number(preco) > 0;
+      const price = hasBase ? ` <small>${escapeHtml(currency(produtoPrecoFinal({preco, multiplicador})))}</small>` : "";
+      const tag = catalogo ? "" : ' <small class="order-item-note">fora do catálogo</small>';
+      return `<button type="button" class="quick-product-btn order-product-chip${soAlianca ? " alliance-only" : ""}" data-pick-produto="${escapeHtml(normalizeFamilyFlyerKey(nome))}" aria-pressed="false">${productIconHtml(nome)}${escapeHtml(nome)}${price}${tag}</button>`;
+    }).join("");
+  }
+  box.innerHTML = '<div class="family-empty order-pick-empty" id="e_temp_empty">Nenhum produto escolhido. Clique nos produtos acima para montar o pedido.</div>' + entries.map(({nome, preco, multiplicador, soAlianca, catalogo}) => {
     const slug = tempItemSlug(nome);
     const note = catalogo ? "" : ' <small class="order-item-note">fora do catálogo</small>';
     const alliance = soAlianca ? ' <small class="alliance-only-badge">Só aliança</small>' : "";
@@ -3019,7 +3155,10 @@ function renderTempOrderItems(extraNames = [], {keepTyped = true} = {}){
     return `<div class="order-item-card${soAlianca ? " alliance-only" : ""}" data-temp-order-item="${escapeHtml(nome)}" data-temp-base="${hasBase ? escapeHtml(String(preco)) : ""}">
       <div class="order-item-title">
         <strong>${productIconHtml(nome)}${escapeHtml(nome)}${note}${alliance}</strong>
-        <span data-temp-subtotal>R$ 0,00</span>
+        <span class="order-item-title-side">
+          <span data-temp-subtotal>R$ 0,00</span>
+          <button type="button" class="order-item-remove" data-temp-remove title="Tirar do pedido" aria-label="Tirar ${escapeHtml(nome)} do pedido">✕</button>
+        </span>
       </div>
       <div class="order-item-fields${hasBase ? " with-multiplier" : ""}">
         <label for="e_temp_${slug}_quantidade">Quantidade
@@ -3041,8 +3180,20 @@ function renderTempOrderItems(extraNames = [], {keepTyped = true} = {}){
     if(multSelect && old.multiplicador !== "") multSelect.value = String(normalizeMultiplier(old.multiplicador));
     if(old.valor !== "") card.querySelector("[data-temp-val]").value = old.valor;
   });
+  syncOrderProductSelection();
   updatePreviewEncomenda();
 }
+
+document.getElementById("e_product_chips")?.addEventListener("click", event => {
+  const chip = event.target.closest("[data-pick-produto]");
+  if(chip) toggleOrderProduct(chip.dataset.pickProduto);
+});
+document.getElementById("e_temp_items")?.addEventListener("click", event => {
+  const remove = event.target.closest("[data-temp-remove]");
+  if(!remove) return;
+  const card = remove.closest("[data-temp-order-item]");
+  if(card) toggleOrderProduct(normalizeFamilyFlyerKey(card.dataset.tempOrderItem), false);
+});
 
 document.getElementById("e_temp_items")?.addEventListener("input", updatePreviewEncomenda);
 // Trocar o multiplicador recalcula o valor unitário sozinho (preço base × multiplicador).
