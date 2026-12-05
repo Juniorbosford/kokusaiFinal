@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.12.03-precos-multiplicador"
+APP_RELEASE = "2026.12.05-encomendas-entregues"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -4619,6 +4619,214 @@ def cancel_encomenda(registro_id):
         })
     except Exception as e:
         log_error("Falha em /api/encomendas/<id> [DELETE]", e)
+        return error_response(str(e))
+
+
+# ---------------------------------------------------------------------------
+# Encomendas já entregues (baixadas)
+#
+# Ao confirmar a entrega, a encomenda sai da aba de encomendas e vira uma
+# venda por item (IDs KKSV-ENC-<id>-<n>). Para corrigir um erro depois da
+# baixa, a encomenda é remontada a partir dessas vendas e, ao salvar, as
+# mesmas linhas de venda são reescritas no lugar.
+# ---------------------------------------------------------------------------
+ENCOMENDA_VENDA_NOTE_PATTERN = re.compile(
+    r"\s*Convertida da encomenda\s+\S+?(?:\s*\(item \d+/\d+\))?\.(?:\s*Prazo combinado:\s*(.*?)\.)?\s*$",
+    re.IGNORECASE,
+)
+VENDAS_LAST_COLUMN = "Q"
+
+
+def split_encomenda_venda_note(observacao):
+    """Separa a observação original do texto automático "Convertida da encomenda..."."""
+    text = str(observacao or "")
+    match = ENCOMENDA_VENDA_NOTE_PATTERN.search(text)
+    if not match:
+        return text.strip(), ""
+    return text[:match.start()].strip(), str(match.group(1) or "").strip()
+
+
+def delivered_order_rows(rows):
+    """Agrupa as linhas de Vendas que vieram de encomendas: {encomenda_id: [(linha, row), ...]}."""
+    groups = {}
+    for row_index, row in enumerate(rows[1:], start=2):
+        venda_id = sheet_cell(row, 0).strip()
+        if not venda_id.startswith("KKSV-ENC-"):
+            continue
+        encomenda_id = encomenda_id_from_venda(row_to_dict(row, VENDAS_HEADERS))
+        if not encomenda_id:
+            continue
+        groups.setdefault(encomenda_id, []).append((row_index, row))
+    return groups
+
+
+def delivered_order_from_rows(encomenda_id, indexed_rows):
+    vendas = [normalize_venda(row) for _, row in indexed_rows]
+    first = vendas[0]
+    observacao, prazo = split_encomenda_venda_note(first.get("observacao"))
+    deadline = parse_encomenda_deadline(prazo, first.get("data")) if prazo else None
+
+    itens = []
+    valor_base_total = 0.0
+    valor_total = 0.0
+    for venda in vendas:
+        try:
+            quantidade = int(float(venda.get("quantidade") or 0))
+        except (TypeError, ValueError):
+            quantidade = 0
+        base = parse_money_cell(venda.get("valor_base"), venda.get("valor_total"))
+        try:
+            valor_unitario = float(venda.get("valor_unitario") or 0)
+        except (TypeError, ValueError):
+            valor_unitario = round(base / quantidade, 2) if quantidade else 0.0
+        itens.append({
+            "produto": str(venda.get("produto") or "").strip(),
+            "quantidade": quantidade,
+            "valor_unitario": round(valor_unitario, 2),
+            "valor_total": round(quantidade * valor_unitario, 2),
+        })
+        valor_base_total += base
+        valor_total += parse_money_cell(venda.get("valor_total"))
+
+    return {
+        "id": encomenda_id,
+        "entregue": "Sim",
+        "entregue_em": str(first.get("data") or "").strip(),
+        "familia_id": first.get("familia_id", ""),
+        "familia_nome": first.get("familia_nome", ""),
+        "familia_icone": first.get("familia_icone", ""),
+        "quem_pediu": str(first.get("quem_compra") or first.get("familia_nome") or "").strip(),
+        "quem_negociou": str(first.get("quem_vende") or "").strip(),
+        "o_que_pediu": " + ".join(f'{item["quantidade"]}x {item["produto"]}' for item in itens),
+        "itens": itens,
+        "tipo_dinheiro": first.get("tipo_dinheiro"),
+        "percentual_dinheiro_sujo": first.get("percentual_dinheiro_sujo"),
+        "valor_base": round(valor_base_total, 2),
+        "valor": round(valor_total, 2),
+        "observacao": observacao,
+        "para_quando": prazo,
+        "prazo_iso": deadline.isoformat(timespec="minutes") if deadline else "",
+        "para_quando_exibicao": deadline.strftime("%d/%m/%Y às %H:%M") if deadline else prazo,
+        "prioridade": False,
+        "vendas": len(vendas),
+    }
+
+
+def parse_money_cell(value, fallback=0):
+    for candidate in (value, fallback):
+        try:
+            number = float(str(candidate).replace(",", ".")) if str(candidate or "").strip() else None
+        except (TypeError, ValueError):
+            number = None
+        if number is not None and math.isfinite(number):
+            return number
+    return 0.0
+
+
+@app.get("/api/encomendas/entregues")
+@require_staff
+def list_encomendas_entregues():
+    try:
+        worksheet = get_vendas_worksheet()
+        rows = cached_get_all_values(VENDAS_WORKSHEET_NAME, worksheet)
+        families_by_id = get_families_by_id()
+        orders = []
+        for encomenda_id, indexed_rows in delivered_order_rows(rows).items():
+            order = delivered_order_from_rows(encomenda_id, indexed_rows)
+            attach_family_fields(order, families_by_id)
+            order["_linha"] = indexed_rows[0][0]
+            orders.append(order)
+        # A planilha cresce para baixo: a última linha é a baixa mais recente.
+        orders.sort(key=lambda order: order.pop("_linha"), reverse=True)
+        return jsonify(orders[:LIST_LIMIT])
+    except Exception as e:
+        log_error("Falha em /api/encomendas/entregues [GET]", e)
+        return error_response(str(e))
+
+
+@app.put("/api/encomendas/entregues/<encomenda_id>")
+@require_admin
+def update_encomenda_entregue(encomenda_id):
+    """Corrige uma encomenda já baixada reescrevendo as vendas que ela gerou."""
+    try:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return error_response("JSON inválido.", 400)
+
+        missing = [field for field in ("familia_id", "quem_negociou") if str(data.get(field, "")).strip() == ""]
+        if missing:
+            return error_response(f"Campos obrigatórios ausentes: {', '.join(missing)}", 400)
+
+        try:
+            items, valor_base = validate_encomenda_items(data.get("itens"))
+            # A família pode ter fechado o mercado depois da entrega: corrigir o registro continua liberado.
+            family = get_family_snapshot(data.get("familia_id"))
+            quem_negociou = clean_text_field(data, "quem_negociou", "Quem negociou")
+            observacao = clean_text_field(
+                data, "observacao", "Observação", max_length=MAX_OBSERVATION_LENGTH, required=False,
+            )
+            money_type, valor_base, surcharge, valor, dirty_percentage = calculate_payment_values(
+                valor_base,
+                data.get("tipo_dinheiro"),
+                data.get("percentual_dinheiro_sujo"),
+            )
+        except ValueError as validation_error:
+            return error_response(str(validation_error), 400)
+
+        para_quando = str(data.get("para_quando") or "").strip()
+        if para_quando:
+            deadline = parse_encomenda_deadline(para_quando)
+            if not deadline:
+                return error_response("Informe uma data e um horário válidos para a entrega.", 400)
+            para_quando = deadline.isoformat(timespec="minutes")
+
+        with _sheets_lock:
+            worksheet = get_vendas_worksheet()
+            rows = cached_get_all_values(VENDAS_WORKSHEET_NAME, worksheet, force=True)
+            old_rows = delivered_order_rows(rows).get(encomenda_id)
+            if not old_rows:
+                return error_response("Encomenda entregue não encontrada em Vendas.", 404)
+
+            entregue_em = sheet_cell(old_rows[0][1], 1).strip() or format_timestamp()
+            encomenda_item = {
+                "id": encomenda_id,
+                "quem_pediu": family["nome"],
+                "quem_negociou": quem_negociou,
+                "observacao": observacao,
+                "para_quando": para_quando,
+                "itens_json": json.dumps(items, ensure_ascii=False, separators=(",", ":")),
+                "familia_id": family["id"],
+                "familia_nome": family["nome"],
+                "familia_icone": family["icone"],
+                "tipo_dinheiro": money_type,
+                "valor": round(valor, 2),
+                "valor_base": valor_base,
+                "percentual_dinheiro_sujo": dirty_percentage,
+            }
+            new_rows = build_venda_rows_from_encomenda(encomenda_item, entregue_em=entregue_em)
+
+            # Reescreve as linhas existentes no lugar, acrescenta as que faltam e
+            # só no fim apaga as que sobraram (de baixo para cima).
+            for (row_index, _), new_row in zip(old_rows, new_rows):
+                worksheet.update(
+                    f"A{row_index}:{VENDAS_LAST_COLUMN}{row_index}", [new_row], value_input_option="RAW",
+                )
+            for new_row in new_rows[len(old_rows):]:
+                worksheet.append_row(new_row, value_input_option="RAW")
+            for row_index, _ in sorted(old_rows[len(new_rows):], key=lambda entry: entry[0], reverse=True):
+                worksheet.delete_rows(row_index)
+            invalidate_values_cache(VENDAS_WORKSHEET_NAME)
+
+        log_info(f"Encomenda entregue corrigida. Encomenda={encomenda_id} Vendas={len(new_rows)}")
+        return jsonify({
+            "ok": True,
+            "message": "Encomenda entregue corrigida. As vendas dela foram atualizadas.",
+            "id": encomenda_id,
+            "venda_ids": [row[0] for row in new_rows],
+            "valor": round(valor, 2),
+        })
+    except Exception as e:
+        log_error("Falha em /api/encomendas/entregues/<id> [PUT]", e)
         return error_response(str(e))
 
 

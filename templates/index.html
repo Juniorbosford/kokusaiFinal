@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261007-laca" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/hud.css') }}?v=20261201-craft-lista" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}?v=20261007-laca" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/nekutai.css') }}?v=20261201-fundo" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/nekutai.css') }}?v=20261205-encomendas" />
 </head>
 <body class="nk-os" data-role="{{ current_user.role }}" data-can-write="{{ 'true' if is_admin else 'false' }}">
   <div class="page-noise" aria-hidden="true"></div>
@@ -256,10 +256,11 @@
 
               <div class="field field-full">
                 <label>Itens do pedido</label>
+                <div class="quick-products order-product-picker" id="e_product_chips" role="group" aria-label="Escolher produtos do pedido"></div>
                 <div class="order-items-grid">
                   <div class="order-temp-items" id="e_temp_items"></div>
                 </div>
-                <small class="field-help" id="e_items_help">Os produtos aparecem aqui conforme o kokusai cadastra em Produtos, já com o preço preenchido.</small>
+                <small class="field-help" id="e_items_help">Clique nos produtos do pedido para abrir a box de cada um. Clique de novo para tirar.</small>
               </div>
 
               <div class="field">
@@ -292,7 +293,7 @@
                 <small class="field-help">Escolha entre 1% e 30%. O valor ficará salvo junto com a encomenda.</small>
               </div>
 
-              <label class="priority-toggle-card field-full" for="e_prioridade">
+              <label class="priority-toggle-card field-full" for="e_prioridade" id="e_prioridade_card">
                 <input id="e_prioridade" type="checkbox" />
                 <span class="priority-toggle-icon">!</span>
                 <span>
@@ -357,6 +358,36 @@
                   </tr>
                 </thead>
                 <tbody id="encomendasTable"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel-card table-card" id="encomendasEntreguesPanel">
+            <div class="panel-head">
+              <div>
+                <p class="panel-kicker">Baixadas</p>
+                <h3>Encomendas entregues</h3>
+              </div>
+            </div>
+            <p class="panel-note">Entregas já confirmadas, que viraram vendas.{% if is_admin %} Use Editar para corrigir algum erro: as vendas da encomenda são atualizadas juntas.{% endif %}</p>
+            <div class="order-filter-panel order-filter-compact">
+              <input id="entreguesBusca" class="order-search" type="search" placeholder="Buscar família, arma ou negociador" aria-label="Buscar encomendas entregues" />
+              <span class="order-filter-count" id="entreguesFilterCount">0 entregues</span>
+            </div>
+            <div class="table-wrap">
+              <table class="responsive-table encomendas-entregues-table">
+                <thead>
+                  <tr>
+                    <th>Entregue em</th>
+                    <th>Quem pediu</th>
+                    <th>Pedido</th>
+                    <th>Negociou</th>
+                    <th>Pagamento</th>
+                    <th>Valor</th>
+                    <th>Ação</th>
+                  </tr>
+                </thead>
+                <tbody id="encomendasEntreguesTable"></tbody>
               </table>
             </div>
           </section>
@@ -1020,7 +1051,7 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/account.js') }}?v=20261007-kiyotaka"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261201-craft-lista"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261205-encomendas"></script>
   <script src="{{ url_for('static', filename='js/nekutai.js') }}?v=20261201-os"></script>
   {% if is_master %}<script src="{{ url_for('static', filename='js/equipe.js') }}?v=20261201-todas"></script>{% endif %}
 </body>

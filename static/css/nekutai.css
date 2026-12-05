@@ -333,3 +333,31 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
 .product-price-grid{display:grid;grid-template-columns:1fr;gap:6px;margin-top:12px}
 .product-price-grid .family-responsible-card{margin-top:0;display:flex;align-items:center;justify-content:space-between}
 .product-price-grid .family-responsible-card span{white-space:nowrap}
+
+/* Encomendas: escolher os produtos por chips e abrir só a box deles (05/12/2026) */
+.order-product-picker{margin:4px 0 12px}
+.order-product-chip{cursor:pointer}
+.order-product-chip.active{border-color:var(--laca-soft,#e0435a);background:rgba(184,24,47,.22);color:#fff;
+  box-shadow:inset 0 0 0 1px rgba(224,67,90,.35)}
+.order-product-chip.active::before{content:"✓";margin-right:2px;color:#fff;font-weight:700}
+.order-product-chip.alliance-only{border-color:rgba(95,227,230,.3)}
+.order-product-chip.alliance-only.active{background:rgba(95,227,230,.14);border-color:var(--nk-cyan)}
+.order-item-card[hidden],.order-pick-empty[hidden],.priority-toggle-card[hidden]{display:none!important}
+.order-pick-empty{grid-column:1/-1}
+.order-item-title-side{display:inline-flex;align-items:center;gap:10px}
+.order-item-remove{width:24px;height:24px;display:inline-grid;place-items:center;padding:0;border-radius:6px;
+  border:1px solid var(--line-strong,rgba(255,255,255,.18));background:transparent;color:var(--ash,#aaa);
+  font-size:.72rem;line-height:1;cursor:pointer}
+.order-item-remove:hover,.order-item-remove:focus-visible{border-color:rgba(224,67,90,.5);color:#fff;background:rgba(184,24,47,.15)}
+.panel-note{margin:-4px 0 14px;color:var(--ash,#aaa);font-size:.8rem}
+#encomendasEntreguesPanel{grid-column:1/-1}
+.encomendas-entregues-table th,.encomendas-entregues-table td{padding-left:10px;padding-right:10px}
+.encomendas-entregues-table td{font-size:.84rem}
+.encomendas-entregues-table td:first-child,.encomendas-entregues-table td:nth-child(6){white-space:nowrap}
+.encomendas-entregues-table td:last-child{width:1%;white-space:nowrap}
+.encomendas-entregues-table .money-type-badge{white-space:normal;line-height:1.25}
+.order-item-card .order-item-title{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.order-item-card .order-item-title strong{flex:0 1 auto;min-width:0;white-space:nowrap}
+.order-item-card .order-item-title-side{flex:0 0 auto;margin-left:auto}
+.encomendas-entregues-table{table-layout:auto}
+.encomendas-entregues-table td:nth-child(2){min-width:140px}
