@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.12.08-varios-itens"
+APP_RELEASE = "2026.12.08-editar-movimentacoes"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -2708,6 +2708,78 @@ def movement_response(kind, ids, rows, family):
     }
 
 
+def compra_sheet_row(registro_id, data_registro, item, quem_pediu, quem_vendeu, observacao, family):
+    return [
+        registro_id,
+        data_registro,
+        item["produto"],
+        quem_pediu,
+        quem_vendeu,
+        item["valor_unitario"],
+        item["quantidade"],
+        item["valor_total"],
+        observacao,
+        item["tipo_dinheiro"],
+        item["valor_base"],
+        item["acrescimo"],
+        item["percentual"],
+        family["id"],
+        family["nome"],
+        family["icone"],
+    ]
+
+
+def venda_sheet_row(registro_id, data_registro, item, quem_compra, quem_vende, observacao, family, encomenda_id=""):
+    return [
+        registro_id,
+        data_registro,
+        item["produto"],
+        quem_compra,
+        quem_vende,
+        item["valor_unitario"],
+        item["quantidade"],
+        item["valor_total"],
+        observacao,
+        family["id"],
+        family["nome"],
+        family["icone"],
+        encomenda_id,
+        item["tipo_dinheiro"],
+        item["valor_base"],
+        item["acrescimo"],
+        item["percentual"],
+    ]
+
+
+def movement_family_for_edit(data, old_item, party_key, party_label):
+    """Família de um registro em edição. Manter a mesma família não exige mercado
+    aberto (o registro é antigo); trocar para outra família segue a regra normal."""
+    family_id = str(data.get("familia_id") or "").strip()
+    old_family_id = str(old_item.get("familia_id") or "").strip()
+    if family_id and family_id == old_family_id:
+        try:
+            family = get_family_snapshot(family_id, require_open=False)
+        except ValueError:
+            family = {
+                "id": old_family_id,
+                "nome": str(old_item.get("familia_nome") or "").strip(),
+                "icone": str(old_item.get("familia_icone") or "").strip(),
+            }
+        return family, family["nome"]
+    if family_id:
+        family = get_family_snapshot(family_id, require_open=True)
+        return family, family["nome"]
+    party = clean_text_field(data, party_key, party_label)
+    validate_manual_party_against_families(party)
+    return {"id": "", "nome": "", "icone": ""}, party
+
+
+def single_movement_item_for_edit(data):
+    if isinstance(data.get("itens"), list) and len(data["itens"]) != 1:
+        raise ValueError("Na edição, o registro tem um produto só.")
+    return movement_payment_rows(parse_movement_items(data), data)[0]
+
+
 def normalize_compra(row):
     item = row_to_dict(row, COMPRAS_HEADERS)
     item["familia_id"] = str(item.get("familia_id") or "").strip()
@@ -4062,24 +4134,7 @@ def create_compra():
             while registro_id in ids:
                 registro_id = generate_record_id("KKSC")
             ids.append(registro_id)
-            sheet_rows.append([
-                registro_id,
-                agora,
-                row["produto"],
-                quem_pediu,
-                quem_vendeu,
-                row["valor_unitario"],
-                row["quantidade"],
-                row["valor_total"],
-                observacao,
-                row["tipo_dinheiro"],
-                row["valor_base"],
-                row["acrescimo"],
-                row["percentual"],
-                family["id"],
-                family["nome"],
-                family["icone"],
-            ])
+            sheet_rows.append(compra_sheet_row(registro_id, agora, row, quem_pediu, quem_vendeu, observacao, family))
 
         worksheet = get_compras_worksheet()
         worksheet.append_rows(sheet_rows, value_input_option="RAW")
@@ -4090,6 +4145,43 @@ def create_compra():
 
     except Exception as e:
         log_error("Falha em /api/compras [POST]", e)
+        return error_response(str(e))
+
+
+@app.put("/api/compras/<registro_id>")
+@require_admin
+def update_compra(registro_id):
+    try:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return error_response("JSON inválido.", 400)
+        with _sheets_lock:
+            worksheet = get_compras_worksheet()
+            row_index, row = find_row_by_id(worksheet, registro_id)
+            if not row_index:
+                return error_response("Compra não encontrada.", 404)
+            old = normalize_compra(row)
+            try:
+                item = single_movement_item_for_edit(data)
+                quem_pediu = clean_text_field(data, "quem_pediu", "Quem pediu")
+                observacao = clean_text_field(data, "observacao", "Observação", max_length=MAX_OBSERVATION_LENGTH, required=False)
+                family, quem_vendeu = movement_family_for_edit(data, old, "quem_vendeu", "Quem vendeu")
+            except ValueError as validation_error:
+                return error_response(str(validation_error), 400)
+            new_row = compra_sheet_row(registro_id, old.get("data") or format_timestamp(), item, quem_pediu, quem_vendeu, observacao, family)
+            end_cell = gspread.utils.rowcol_to_a1(row_index, len(COMPRAS_HEADERS))
+            worksheet.update(f"A{row_index}:{end_cell}", [new_row], value_input_option="RAW")
+            invalidate_values_cache(COMPRAS_WORKSHEET_NAME)
+
+        user = get_current_user()
+        log_info(
+            f"Compra editada. ID={registro_id} antes={old.get('quantidade')}x {old.get('produto')} "
+            f"{old.get('valor_total')} ({old.get('tipo_dinheiro')}) depois={item['quantidade']}x {item['produto']} "
+            f"{item['valor_total']} ({item['tipo_dinheiro']}) por={user['display_name'] if user else '?'}"
+        )
+        return jsonify({"ok": True, "message": "Compra atualizada.", "id": registro_id, "valor_total": item["valor_total"]})
+    except Exception as e:
+        log_error("Falha em /api/compras/<id> [PUT]", e)
         return error_response(str(e))
 
 
@@ -4174,25 +4266,7 @@ def create_venda():
             while registro_id in ids:
                 registro_id = generate_record_id("KKSV")
             ids.append(registro_id)
-            sheet_rows.append([
-                registro_id,
-                agora,
-                row["produto"],
-                quem_compra,
-                quem_vende,
-                row["valor_unitario"],
-                row["quantidade"],
-                row["valor_total"],
-                observacao,
-                family["id"],
-                family["nome"],
-                family["icone"],
-                "",
-                row["tipo_dinheiro"],
-                row["valor_base"],
-                row["acrescimo"],
-                row["percentual"],
-            ])
+            sheet_rows.append(venda_sheet_row(registro_id, agora, row, quem_compra, quem_vende, observacao, family))
 
         worksheet = get_vendas_worksheet()
         worksheet.append_rows(sheet_rows, value_input_option="RAW")
@@ -4203,6 +4277,46 @@ def create_venda():
 
     except Exception as e:
         log_error("Falha em /api/vendas [POST]", e)
+        return error_response(str(e))
+
+
+@app.put("/api/vendas/<registro_id>")
+@require_admin
+def update_venda(registro_id):
+    try:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return error_response("JSON inválido.", 400)
+        with _sheets_lock:
+            worksheet = get_vendas_worksheet()
+            row_index, row = find_row_by_id(worksheet, registro_id)
+            if not row_index:
+                return error_response("Venda não encontrada.", 404)
+            old = normalize_venda(row)
+            try:
+                item = single_movement_item_for_edit(data)
+                quem_vende = clean_text_field(data, "quem_vende", "Quem vende")
+                observacao = clean_text_field(data, "observacao", "Observação", max_length=MAX_OBSERVATION_LENGTH, required=False)
+                family, quem_compra = movement_family_for_edit(data, old, "quem_compra", "Quem compra")
+            except ValueError as validation_error:
+                return error_response(str(validation_error), 400)
+            new_row = venda_sheet_row(
+                registro_id, old.get("data") or format_timestamp(), item, quem_compra, quem_vende, observacao, family,
+                encomenda_id=old.get("encomenda_id") or "",
+            )
+            end_cell = gspread.utils.rowcol_to_a1(row_index, len(VENDAS_HEADERS))
+            worksheet.update(f"A{row_index}:{end_cell}", [new_row], value_input_option="RAW")
+            invalidate_values_cache(VENDAS_WORKSHEET_NAME)
+
+        user = get_current_user()
+        log_info(
+            f"Venda editada. ID={registro_id} antes={old.get('quantidade')}x {old.get('produto')} "
+            f"{old.get('valor_total')} ({old.get('tipo_dinheiro')}) depois={item['quantidade']}x {item['produto']} "
+            f"{item['valor_total']} ({item['tipo_dinheiro']}) por={user['display_name'] if user else '?'}"
+        )
+        return jsonify({"ok": True, "message": "Venda atualizada.", "id": registro_id, "valor_total": item["valor_total"]})
+    except Exception as e:
+        log_error("Falha em /api/vendas/<id> [PUT]", e)
         return error_response(str(e))
 
 

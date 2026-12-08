@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261007-laca" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/hud.css') }}?v=20261201-craft-lista" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}?v=20261007-laca" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/nekutai.css') }}?v=20261208-varios-itens" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/nekutai.css') }}?v=20261208-editar-mov" />
 </head>
 <body class="nk-os" data-role="{{ current_user.role }}" data-can-write="{{ 'true' if is_admin else 'false' }}">
   <div class="page-noise" aria-hidden="true"></div>
@@ -138,7 +138,7 @@
             <div class="field field-full">
               <label for="m_produto">Produtos</label>
               <div class="quick-products order-product-picker" id="m_quick_products" hidden role="group" aria-label="Escolher produtos do catálogo"></div>
-              <div class="mov-add-item">
+              <div class="mov-add-item" id="m_add_row">
                 <input id="m_produto" maxlength="120" list="movProdutosDatalist" placeholder="Outro item fora do catálogo" autocomplete="off" />
                 <datalist id="movProdutosDatalist"></datalist>
                 <button type="button" class="ghost-btn" id="m_add_item">+ Adicionar</button>
@@ -146,7 +146,7 @@
               <div class="order-items-grid mov-items-grid">
                 <div class="order-temp-items" id="m_items"></div>
               </div>
-              <small class="field-help">Clique nos produtos para incluir no registro, cada um com quantidade e valor. Clique de novo para tirar.</small>
+              <small class="field-help" id="m_items_help">Clique nos produtos para incluir no registro, cada um com quantidade e valor. Clique de novo para tirar.</small>
             </div>
 
             <div class="field">
@@ -194,6 +194,7 @@
 
             <div class="form-actions">
               <button type="submit" class="primary-btn" id="movSubmitBtn">Salvar venda</button>
+              <button type="button" class="ghost-btn" id="movCancelEditBtn" hidden>Cancelar edição</button>
             </div>
           </form>
           <div class="feedback" id="movFeedback" hidden></div>
@@ -1049,7 +1050,7 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/account.js') }}?v=20261007-kiyotaka"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261208-varios-itens"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261208-editar-mov"></script>
   <script src="{{ url_for('static', filename='js/nekutai.js') }}?v=20261201-os"></script>
   {% if is_master %}<script src="{{ url_for('static', filename='js/equipe.js') }}?v=20261201-todas"></script>{% endif %}
 </body>

@@ -366,3 +366,10 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
 .mov-add-item input{flex:1 1 auto;min-width:0}
 .mov-add-item .ghost-btn{flex:0 0 auto;white-space:nowrap}
 .mov-items-grid{margin-bottom:4px}
+.mov-add-item[hidden],#movCancelEditBtn[hidden]{display:none!important}
+.mov-row-actions{display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap}
+.link-edit{padding:4px 2px;border:0;background:none;color:var(--washi-2,#ddd);font-size:.78rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.link-edit:hover{color:#fff}
+.mov-editing .order-item-remove{display:none}
+.mov-table .mov-tag{white-space:nowrap}
+.mov-table td:first-child{min-width:96px}

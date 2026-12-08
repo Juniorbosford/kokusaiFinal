@@ -468,7 +468,10 @@ function renderMovProdutosDatalist(){
   const list = document.getElementById("movProdutosDatalist");
   if(!list) return;
   const names = new Map();
-  [...produtosCatalogo.map(item => item.nome), ...comprasCache.map(item => item.produto), ...vendasCache.map(item => item.produto)]
+  const source = movTipo === "compra"
+    ? comprasCache.map(item => item.produto)
+    : [...produtosCatalogo.map(item => item.nome), ...vendasCache.map(item => item.produto)];
+  source
     .forEach(nome => {
       const clean = String(nome || "").trim();
       const key = normalizeFamilyFlyerKey(clean);
@@ -538,9 +541,14 @@ function syncMovFamilyField(){
 }
 
 const MOV_LABELS = {
-  venda:{familia:"Família que comprou", avulso:"Quem comprou", avulsoPlaceholder:"Nome de quem comprou", responsavel:"Quem vendeu (Kokusai)", submit:"Salvar venda"},
-  compra:{familia:"Família que vendeu", avulso:"Quem vendeu", avulsoPlaceholder:"Nome do fornecedor", responsavel:"Quem pediu (Kokusai)", submit:"Salvar compra"},
+  venda:{familia:"Família que comprou", avulso:"Quem comprou", avulsoPlaceholder:"Nome de quem comprou", responsavel:"Quem vendeu (Kokusai)", submit:"Salvar venda",
+    itemPlaceholder:"Outro item fora do catálogo", help:"Clique nos produtos para incluir no registro, cada um com quantidade e valor. Clique de novo para tirar."},
+  compra:{familia:"Família que vendeu", avulso:"Quem vendeu", avulsoPlaceholder:"Nome do fornecedor", responsavel:"Quem pediu (Kokusai)", submit:"Salvar compra",
+    itemPlaceholder:"Item comprado", help:"Digite o item e aperte Enter ou Adicionar. Dá para pôr vários itens, cada um com quantidade e valor."},
 };
+
+// Registro já lançado sendo editado ({tipo, id, familiaId}) ou null.
+let movEdicao = null;
 
 function setMovTipo(tipo){
   movTipo = tipo === "compra" ? "compra" : "venda";
@@ -555,13 +563,85 @@ function setMovTipo(tipo){
   setText("m_familia_label", labels.familia);
   setText("m_avulso_label", labels.avulso);
   setText("m_responsavel_label", labels.responsavel);
-  setText("movSubmitBtn", labels.submit);
+  setText("movSubmitBtn", movEdicao ? "Salvar alteração" : labels.submit);
+  setText("m_items_help", movEdicao ? "Corrija o produto, a quantidade, o valor ou o pagamento e salve." : labels.help);
   if(movAvulsoInput) movAvulsoInput.placeholder = labels.avulsoPlaceholder;
+  const itemInput = document.getElementById("m_produto");
+  if(itemInput) itemInput.placeholder = labels.itemPlaceholder;
+  syncMovQuickProductsVisibility();
+  renderMovProdutosDatalist();
   setFeedback(movFeedback, "");
 }
 
+// A Kokusai não compra os próprios produtos: os chips do catálogo só aparecem na venda.
+function syncMovQuickProductsVisibility(){
+  if(movForm) movForm.classList.toggle("mov-editing", Boolean(movEdicao));
+  const chips = document.getElementById("m_quick_products");
+  if(chips) chips.hidden = movTipo === "compra" || Boolean(movEdicao) || !chips.children.length;
+  const addRow = document.getElementById("m_add_row");
+  if(addRow) addRow.hidden = Boolean(movEdicao);
+}
+
+function resetMovForm(){
+  const keepResponsavel = inputValue("m_responsavel");
+  movEdicao = null;
+  movForm?.reset();
+  const responsavel = document.getElementById("m_responsavel");
+  if(responsavel) responsavel.value = keepResponsavel;
+  clearMovItems();
+  const cancel = document.getElementById("movCancelEditBtn");
+  if(cancel) cancel.hidden = true;
+  setMovTipo(movTipo);
+  syncMovFamilyField();
+  updatePreviewMov();
+}
+
+function startMovEdit(tipo, id){
+  const source = tipo === "venda" ? vendasCache : comprasCache;
+  const item = source.find(entry => entry.id === id);
+  if(!item || !movForm) return;
+  movEdicao = {tipo, id, familiaId:String(item.familia_id || "")};
+  setMovTipo(tipo);
+  clearMovItems();
+  addMovItem(item.produto, {focus:false});
+  const card = findMovItemCard(item.produto);
+  if(card){
+    card.querySelector("[data-mov-qty]").value = item.quantidade ?? "";
+    card.querySelector("[data-mov-val]").value = item.valor_unitario ?? "";
+  }
+  const familiaId = String(item.familia_id || "");
+  if(movFamiliaSelect){
+    if(familiaId && !Array.from(movFamiliaSelect.options).some(option => option.value === familiaId)){
+      movFamiliaSelect.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(familiaId)}">${escapeHtml(`${item.familia_icone || "🤝"} ${item.familia_nome || "Família"}`)}</option>`);
+    }
+    movFamiliaSelect.value = familiaId;
+  }
+  if(movAvulsoInput) movAvulsoInput.value = familiaId ? "" : (tipo === "venda" ? item.quem_compra : item.quem_vendeu) || "";
+  const responsavel = document.getElementById("m_responsavel");
+  if(responsavel) responsavel.value = (tipo === "venda" ? item.quem_vende : item.quem_pediu) || "";
+  const dirty = String(item.tipo_dinheiro || "").toLowerCase().includes("sujo");
+  const tipoDinheiro = document.getElementById("m_tipo_dinheiro");
+  if(tipoDinheiro) tipoDinheiro.value = dirty ? "Dinheiro sujo" : "Dinheiro limpo";
+  const percentual = document.getElementById("m_percentual_dinheiro_sujo");
+  if(percentual && dirty) percentual.value = item.percentual_dinheiro_sujo || 30;
+  const observacao = document.getElementById("m_observacao");
+  if(observacao) observacao.value = item.observacao || "";
+  const cancel = document.getElementById("movCancelEditBtn");
+  if(cancel) cancel.hidden = false;
+  syncMovFamilyField();
+  updatePreviewMov();
+  setFeedback(movFeedback, `Editando ${tipo === "venda" ? "venda" : "compra"} de ${item.data || ""}.`);
+  setDisclosurePanelOpen("movEntryPanel", true, true);
+}
+
+document.getElementById("movCancelEditBtn")?.addEventListener("click", () => {
+  resetMovForm();
+  setFeedback(movFeedback, "");
+});
+
 document.querySelectorAll("button[data-mov-type]").forEach(button => {
   button.addEventListener("click", () => {
+    if(movEdicao && button.dataset.movType !== movEdicao.tipo) resetMovForm();
     setMovTipo(button.dataset.movType);
     setDisclosurePanelOpen("movEntryPanel", true);
   });
@@ -981,7 +1061,8 @@ movForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const familiaId = inputValue("m_familia_id").trim();
   const selectedFamily = familiasCache.find(item => item.id === familiaId);
-  if(selectedFamily && !familyMarketInfo(selectedFamily).open){
+  const sameFamilyEdit = Boolean(movEdicao && familiaId && familiaId === movEdicao.familiaId);
+  if(selectedFamily && !sameFamilyEdit && !familyMarketInfo(selectedFamily).open){
     setFeedback(movFeedback, `${selectedFamily.nome}: ${familyMarketInfo(selectedFamily).detail}.`, true);
     return;
   }
@@ -1015,16 +1096,38 @@ movForm?.addEventListener("submit", async (e) => {
   const payload = isVenda
     ? {...common, quem_compra: avulso, quem_vende: responsavel}
     : {...common, quem_vendeu: avulso, quem_pediu: responsavel};
+  if(movEdicao){
+    if(itens.length !== 1){
+      setFeedback(movFeedback, "Na edição, o registro tem um produto só.", true);
+      return;
+    }
+    const {produto, quantidade, valor_unitario} = itens[0];
+    const editPayload = {...payload, produto, quantidade, valor_unitario};
+    delete editPayload.itens;
+    try{
+      setFeedback(movFeedback, "Salvando alteração...");
+      const {res, data} = await fetchJson(`/api/${isVenda ? "vendas" : "compras"}/${encodeURIComponent(movEdicao.id)}`, {
+        method:"PUT",
+        headers:csrfHeaders({"Content-Type":"application/json"}),
+        body:JSON.stringify(editPayload)
+      });
+      setFeedback(movFeedback, data.message || data.error || (res.ok ? "Registro atualizado." : "Erro ao atualizar."), !res.ok);
+      if(res.ok){
+        resetMovForm();
+        setFeedback(movFeedback, data.message || "Registro atualizado.");
+        await loadAll();
+      }
+    }catch(error){
+      setFeedback(movFeedback, `Falha ao atualizar: ${error.message}`, true);
+    }
+    return;
+  }
   const ok = isVenda
     ? await sendPost("/api/vendas", payload, movFeedback, "Salvando venda...", "Venda salva.")
     : await sendPost("/api/compras", payload, movFeedback, "Salvando compra...", "Compra salva.");
   if(ok){
-    const keepResponsavel = responsavel;
-    movForm.reset();
-    document.getElementById("m_responsavel").value = keepResponsavel;
-    clearMovItems();
-    syncMovFamilyField();
-    updatePreviewMov();
+    resetMovForm();
+    setFeedback(movFeedback, ok.message || (isVenda ? "Venda salva." : "Compra salva."));
   }
 });
 
@@ -2040,6 +2143,9 @@ function renderMovimentacoes(){
     const dirty = String(item.tipo_dinheiro || "").toLowerCase().includes("sujo");
     const note = item.observacao ? `<small class="mov-note">${escapeHtml(item.observacao)}</small>` : "";
     const fromOrder = isVenda && item.encomenda_id ? `<small class="mov-note">Encomenda entregue</small>` : "";
+    const editBtn = canWrite
+      ? `<button type="button" class="link-edit" data-editar-mov="${escapeHtml(item.tipo)}" data-mov-id="${escapeHtml(item.id)}">Editar</button>`
+      : "";
     const removeBtn = !isVenda && canWrite
       ? `<button type="button" class="link-danger" data-remover-compra="${escapeHtml(item.id)}" data-compra-desc="${escapeHtml(`${item.quantidade}x ${item.produto} — ${currency(item.valor_total)} (${item.data})`)}">Remover</button>`
       : "";
@@ -2051,7 +2157,7 @@ function renderMovimentacoes(){
       <td>${personHtml(isVenda ? item.quem_vende : item.quem_pediu)}</td>
       <td>${escapeHtml(item.quantidade)}</td>
       <td><strong class="mov-value ${isVenda ? "in" : "out"}">${isVenda ? "+" : "−"} ${currency(item.valor_total)}</strong>${dirty ? `<small class="mov-note">sujo +${escapeHtml(percentLabel(item.percentual_dinheiro_sujo || 30))}%</small>` : ""}</td>
-      ${canWrite ? `<td>${removeBtn}</td>` : ""}
+      ${canWrite ? `<td><span class="mov-row-actions">${editBtn}${removeBtn}</span></td>` : ""}
     </tr>`;
   }).join(""));
 }
@@ -3116,6 +3222,13 @@ bauLightbox?.addEventListener("click", event => { if(event.target === bauLightbo
 bauLightboxClose?.addEventListener("click", closeBauLightbox);
 document.addEventListener("keydown", event => { if(event.key === "Escape") closeBauLightbox(); });
 
+/* ===== Editar compra/venda lançada ===== */
+movTable?.addEventListener("click", event => {
+  const button = event.target.closest("[data-editar-mov]");
+  if(!button || !canWrite) return;
+  startMovEdit(button.dataset.editarMov, button.dataset.movId);
+});
+
 /* ===== Remover compra ===== */
 movTable?.addEventListener("click", async event => {
   const button = event.target.closest("[data-remover-compra]");
@@ -3356,7 +3469,7 @@ function renderVendaQuickProducts(){
   if(!movQuickProducts) return;
   const items = produtosDisponiveis();
   movQuickProducts.innerHTML = items.map(item => `<button type="button" class="quick-product-btn order-product-chip${item.so_alianca ? " alliance-only" : ""}" aria-pressed="false" data-quick-produto="${escapeHtml(item.id)}">${productIconHtml(item.nome)}${escapeHtml(item.nome)}${Number(item.preco) > 0 ? ` <small>${escapeHtml(currency(produtoPrecoFinal(item)))}</small>` : ""}</button>`).join("");
-  movQuickProducts.hidden = items.length === 0;
+  syncMovQuickProductsVisibility();
   syncMovItemsUi();
   renderMovProdutosDatalist();
 }
