@@ -353,17 +353,144 @@ function onInput(id, handler){
   document.getElementById(id)?.addEventListener("input", handler);
 }
 
-["m_valor_unitario", "m_quantidade", "m_tipo_dinheiro", "m_percentual_dinheiro_sujo"].forEach(id => onInput(id, updatePreviewMov));
+["m_tipo_dinheiro", "m_percentual_dinheiro_sujo"].forEach(id => onInput(id, updatePreviewMov));
 onInput("e_tipo_dinheiro", updatePreviewEncomenda);
 onInput("e_percentual_dinheiro_sujo", updatePreviewEncomenda);
 
 function updatePreviewMov(){
-  const valor = Number(inputValue("m_valor_unitario") || 0);
-  const qtd = Number(inputValue("m_quantidade") || 0);
+  let base = 0;
+  movItemCards().forEach(card => {
+    const qtd = Number(card.querySelector("[data-mov-qty]")?.value || 0);
+    const valor = Number(card.querySelector("[data-mov-val]")?.value || 0);
+    const subtotal = qtd > 0 && valor >= 0 ? qtd * valor : 0;
+    base += subtotal;
+    const label = card.querySelector("[data-mov-subtotal]");
+    if(label) label.textContent = currency(subtotal);
+  });
   const moneyType = inputValue("m_tipo_dinheiro");
   const percentage = syncDirtyPercentageField("m_tipo_dinheiro", "m_percentual_field", "m_percentual_dinheiro_sujo");
-  renderMoneyPreview("previewMovTotal", "previewMovDetalhe", valor * qtd, moneyType, percentage);
+  renderMoneyPreview("previewMovTotal", "previewMovDetalhe", base, moneyType, percentage);
 }
+
+/* ===== Itens de uma compra/venda (vários produtos no mesmo registro) ===== */
+function movItemCards(){
+  return Array.from(document.querySelectorAll("#m_items [data-mov-item]"));
+}
+
+function findMovItemCard(nome){
+  const key = normalizeFamilyFlyerKey(nome);
+  return movItemCards().find(card => normalizeFamilyFlyerKey(card.dataset.movItem) === key);
+}
+
+function catalogProductByName(nome){
+  const key = normalizeFamilyFlyerKey(nome);
+  return produtosCatalogo.find(item => normalizeFamilyFlyerKey(item.nome) === key);
+}
+
+function syncMovItemsUi(){
+  const selected = new Set(movItemCards().map(card => normalizeFamilyFlyerKey(card.dataset.movItem)));
+  document.querySelectorAll("#m_quick_products [data-quick-produto]").forEach(chip => {
+    const item = produtosCatalogo.find(produto => produto.id === chip.dataset.quickProduto);
+    const active = Boolean(item && selected.has(normalizeFamilyFlyerKey(item.nome)));
+    chip.classList.toggle("active", active);
+    chip.setAttribute("aria-pressed", String(active));
+  });
+  const box = document.getElementById("m_items");
+  const empty = document.getElementById("m_items_empty");
+  if(box && !empty){
+    box.insertAdjacentHTML("afterbegin", '<div class="family-empty order-pick-empty" id="m_items_empty">Nenhum produto escolhido.</div>');
+  }
+  const emptyEl = document.getElementById("m_items_empty");
+  if(emptyEl) emptyEl.hidden = selected.size > 0;
+  updatePreviewMov();
+}
+
+function addMovItem(nome, {focus = true} = {}){
+  const box = document.getElementById("m_items");
+  const clean = String(nome || "").trim().replace(/\s+/g, " ");
+  if(!box || !clean) return;
+  const existing = findMovItemCard(clean);
+  if(existing){
+    existing.querySelector("[data-mov-qty]")?.focus();
+    return;
+  }
+  const produto = catalogProductByName(clean);
+  const displayName = produto ? produto.nome : clean;
+  // O preço do catálogo é o nosso preço de venda; numa compra o valor é digitado.
+  const price = movTipo === "venda" && produto && Number(produto.preco) > 0 ? String(produtoPrecoFinal(produto)) : "";
+  const slug = `${tempItemSlug(displayName)}_${Date.now().toString(36)}`;
+  box.insertAdjacentHTML("beforeend", `<div class="order-item-card" data-mov-item="${escapeHtml(displayName)}">
+      <div class="order-item-title">
+        <strong>${productIconHtml(displayName)}${escapeHtml(displayName)}</strong>
+        <span class="order-item-title-side">
+          <span data-mov-subtotal>R$ 0,00</span>
+          <button type="button" class="order-item-remove" data-mov-remove title="Tirar do registro" aria-label="Tirar ${escapeHtml(displayName)} do registro">✕</button>
+        </span>
+      </div>
+      <div class="order-item-fields">
+        <label for="m_item_${slug}_qtd">Quantidade
+          <input id="m_item_${slug}_qtd" data-mov-qty type="number" min="1" step="1" placeholder="0" required />
+        </label>
+        <label for="m_item_${slug}_val">Valor unitário
+          <input id="m_item_${slug}_val" data-mov-val type="number" min="0" step="0.01" placeholder="0,00" value="${escapeHtml(price)}" required />
+        </label>
+      </div>
+    </div>`);
+  syncMovItemsUi();
+  if(focus) findMovItemCard(displayName)?.querySelector("[data-mov-qty]")?.focus();
+}
+
+function removeMovItem(nome){
+  findMovItemCard(nome)?.remove();
+  syncMovItemsUi();
+}
+
+function clearMovItems(){
+  movItemCards().forEach(card => card.remove());
+  syncMovItemsUi();
+}
+
+function addTypedMovItem(){
+  const input = document.getElementById("m_produto");
+  if(!input) return;
+  const nome = input.value.trim();
+  if(!nome){
+    input.focus();
+    return;
+  }
+  addMovItem(nome);
+  input.value = "";
+}
+
+// Sugestões do campo "Outro item": catálogo + itens já registrados em compras e vendas,
+// para não surgirem grafias diferentes do mesmo item.
+function renderMovProdutosDatalist(){
+  const list = document.getElementById("movProdutosDatalist");
+  if(!list) return;
+  const names = new Map();
+  [...produtosCatalogo.map(item => item.nome), ...comprasCache.map(item => item.produto), ...vendasCache.map(item => item.produto)]
+    .forEach(nome => {
+      const clean = String(nome || "").trim();
+      const key = normalizeFamilyFlyerKey(clean);
+      if(clean && !names.has(key)) names.set(key, clean);
+    });
+  list.innerHTML = Array.from(names.values()).sort((a, b) => a.localeCompare(b, "pt-BR"))
+    .map(nome => `<option value="${escapeHtml(nome)}"></option>`).join("");
+}
+
+document.getElementById("m_add_item")?.addEventListener("click", addTypedMovItem);
+document.getElementById("m_produto")?.addEventListener("keydown", event => {
+  if(event.key !== "Enter") return;
+  event.preventDefault();
+  addTypedMovItem();
+});
+document.getElementById("m_items")?.addEventListener("input", updatePreviewMov);
+document.getElementById("m_items")?.addEventListener("click", event => {
+  const remove = event.target.closest("[data-mov-remove]");
+  if(!remove) return;
+  const card = remove.closest("[data-mov-item]");
+  if(card) removeMovItem(card.dataset.movItem);
+});
 
 function familyMarketInfo(family){
   const status = String(family?.mercado || "Aberto").trim();
@@ -858,13 +985,28 @@ movForm?.addEventListener("submit", async (e) => {
     setFeedback(movFeedback, `${selectedFamily.nome}: ${familyMarketInfo(selectedFamily).detail}.`, true);
     return;
   }
+  const pendingTyped = inputValue("m_produto").trim();
+  if(pendingTyped) addTypedMovItem();
+  const itens = movItemCards().map(card => ({
+    produto: card.dataset.movItem,
+    quantidade: Number(card.querySelector("[data-mov-qty]")?.value || 0),
+    valor_unitario: Number(card.querySelector("[data-mov-val]")?.value || 0),
+  }));
+  if(!itens.length){
+    setFeedback(movFeedback, "Escolha pelo menos um produto.", true);
+    return;
+  }
+  const semQuantidade = itens.find(item => !(item.quantidade > 0));
+  if(semQuantidade){
+    setFeedback(movFeedback, `Informe a quantidade de ${semQuantidade.produto}.`, true);
+    findMovItemCard(semQuantidade.produto)?.querySelector("[data-mov-qty]")?.focus();
+    return;
+  }
   const avulso = inputValue("m_avulso").trim();
   const responsavel = inputValue("m_responsavel").trim();
   const common = {
-    produto: inputValue("m_produto").trim(),
+    itens,
     familia_id: familiaId,
-    valor_unitario: Number(inputValue("m_valor_unitario")),
-    quantidade: Number(inputValue("m_quantidade")),
     tipo_dinheiro: inputValue("m_tipo_dinheiro"),
     percentual_dinheiro_sujo: dirtyMoneyPercentage(inputValue("m_percentual_dinheiro_sujo")),
     observacao: inputValue("m_observacao").trim(),
@@ -880,6 +1022,7 @@ movForm?.addEventListener("submit", async (e) => {
     const keepResponsavel = responsavel;
     movForm.reset();
     document.getElementById("m_responsavel").value = keepResponsavel;
+    clearMovItems();
     syncMovFamilyField();
     updatePreviewMov();
   }
@@ -1925,6 +2068,7 @@ async function loadMovimentacoes(){
       return;
     }
     renderMovimentacoes();
+    renderMovProdutosDatalist();
   }catch(error){
     setTableContent(movTable, `<tr><td colspan="${canWrite ? 8 : 7}">Falha ao carregar: ${escapeHtml(error.message)}</td></tr>`);
   }
@@ -3211,8 +3355,10 @@ document.getElementById("e_temp_items")?.addEventListener("change", event => {
 function renderVendaQuickProducts(){
   if(!movQuickProducts) return;
   const items = produtosDisponiveis();
-  movQuickProducts.innerHTML = items.map(item => `<button type="button" class="quick-product-btn" data-quick-produto="${escapeHtml(item.id)}">${productIconHtml(item.nome)}${escapeHtml(item.nome)}${Number(item.preco) > 0 ? ` <small>${escapeHtml(currency(produtoPrecoFinal(item)))}</small>` : ""}</button>`).join("");
+  movQuickProducts.innerHTML = items.map(item => `<button type="button" class="quick-product-btn order-product-chip${item.so_alianca ? " alliance-only" : ""}" aria-pressed="false" data-quick-produto="${escapeHtml(item.id)}">${productIconHtml(item.nome)}${escapeHtml(item.nome)}${Number(item.preco) > 0 ? ` <small>${escapeHtml(currency(produtoPrecoFinal(item)))}</small>` : ""}</button>`).join("");
   movQuickProducts.hidden = items.length === 0;
+  syncMovItemsUi();
+  renderMovProdutosDatalist();
 }
 
 function renderProdutos(){
@@ -3273,16 +3419,8 @@ movQuickProducts?.addEventListener("click", event => {
   if(!button) return;
   const item = produtosCatalogo.find(produto => produto.id === button.dataset.quickProduto);
   if(!item) return;
-  const produto = document.getElementById("m_produto");
-  if(produto) produto.value = item.nome;
-  // O preço do catálogo é o nosso preço de venda; numa compra o valor é digitado.
-  const usePrice = movTipo === "venda" && Number(item.preco) > 0;
-  const valor = document.getElementById("m_valor_unitario");
-  if(valor && usePrice){
-    valor.value = produtoPrecoFinal(item);
-    updatePreviewMov();
-  }
-  document.getElementById(usePrice ? "m_quantidade" : "m_valor_unitario")?.focus();
+  if(findMovItemCard(item.nome)) removeMovItem(item.nome);
+  else addMovItem(item.nome);
 });
 
 function updateProdutoPrecoFinal(){

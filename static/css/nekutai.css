@@ -361,3 +361,8 @@ button.nk-bar-icon:hover{color:var(--laca-hi)}
 .order-item-card .order-item-title-side{flex:0 0 auto;margin-left:auto}
 .encomendas-entregues-table{table-layout:auto}
 .encomendas-entregues-table td:nth-child(2){min-width:140px}
+/* Compras e vendas: vários itens no mesmo registro */
+.mov-add-item{display:flex;gap:8px;align-items:stretch;margin:0 0 12px}
+.mov-add-item input{flex:1 1 auto;min-width:0}
+.mov-add-item .ghost-btn{flex:0 0 auto;white-space:nowrap}
+.mov-items-grid{margin-bottom:4px}
