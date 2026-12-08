@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261007-laca" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/hud.css') }}?v=20261201-craft-lista" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}?v=20261007-laca" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/nekutai.css') }}?v=20261205-encomendas" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/nekutai.css') }}?v=20261208-varios-itens" />
 </head>
 <body class="nk-os" data-role="{{ current_user.role }}" data-can-write="{{ 'true' if is_admin else 'false' }}">
   <div class="page-noise" aria-hidden="true"></div>
@@ -136,9 +136,17 @@
 
           <form id="movForm" class="form-grid" data-mov-type="venda">
             <div class="field field-full">
-              <label for="m_produto">Produto</label>
-              <input id="m_produto" maxlength="120" required />
-              <div class="quick-products" id="m_quick_products" hidden aria-label="Produtos do catálogo"></div>
+              <label for="m_produto">Produtos</label>
+              <div class="quick-products order-product-picker" id="m_quick_products" hidden role="group" aria-label="Escolher produtos do catálogo"></div>
+              <div class="mov-add-item">
+                <input id="m_produto" maxlength="120" list="movProdutosDatalist" placeholder="Outro item fora do catálogo" autocomplete="off" />
+                <datalist id="movProdutosDatalist"></datalist>
+                <button type="button" class="ghost-btn" id="m_add_item">+ Adicionar</button>
+              </div>
+              <div class="order-items-grid mov-items-grid">
+                <div class="order-temp-items" id="m_items"></div>
+              </div>
+              <small class="field-help">Clique nos produtos para incluir no registro, cada um com quantidade e valor. Clique de novo para tirar.</small>
             </div>
 
             <div class="field">
@@ -156,16 +164,6 @@
             <div class="field">
               <label for="m_responsavel" id="m_responsavel_label">Quem vendeu (Kokusai)</label>
               <input id="m_responsavel" maxlength="120" placeholder="Seu nome" required />
-            </div>
-
-            <div class="field">
-              <label for="m_quantidade">Quantidade</label>
-              <input id="m_quantidade" type="number" min="1" step="1" placeholder="1" required />
-            </div>
-
-            <div class="field">
-              <label for="m_valor_unitario">Valor unitário</label>
-              <input id="m_valor_unitario" type="number" min="0" step="0.01" placeholder="0,00" required />
             </div>
 
             <div class="field">
@@ -1051,7 +1049,7 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/account.js') }}?v=20261007-kiyotaka"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261205-encomendas"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=20261208-varios-itens"></script>
   <script src="{{ url_for('static', filename='js/nekutai.js') }}?v=20261201-os"></script>
   {% if is_master %}<script src="{{ url_for('static', filename='js/equipe.js') }}?v=20261201-todas"></script>{% endif %}
 </body>

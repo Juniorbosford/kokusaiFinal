@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.12.05-encomendas-entregues"
+APP_RELEASE = "2026.12.08-varios-itens"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -2639,6 +2639,75 @@ def validate_numeric_fields(data, required_fields):
     return True, ""
 
 
+MAX_MOVEMENT_ITEMS = 30
+
+
+def parse_movement_items(data):
+    """Itens de uma compra/venda. Aceita a lista `itens` (vários produtos de uma vez)
+    ou os campos antigos produto/quantidade/valor_unitario (um produto só)."""
+    if not isinstance(data, dict):
+        raise ValueError("JSON inválido.")
+    raw_items = data.get("itens")
+    if raw_items is None:
+        raw_items = [{
+            "produto": data.get("produto"),
+            "quantidade": data.get("quantidade"),
+            "valor_unitario": data.get("valor_unitario"),
+        }]
+    if not isinstance(raw_items, list) or not raw_items:
+        raise ValueError("Escolha pelo menos um produto.")
+    if len(raw_items) > MAX_MOVEMENT_ITEMS:
+        raise ValueError(f"No máximo {MAX_MOVEMENT_ITEMS} produtos por registro.")
+
+    items = []
+    for raw_item in raw_items:
+        if not isinstance(raw_item, dict):
+            raise ValueError("Item inválido.")
+        produto = clean_text_field(raw_item, "produto", "Produto")
+        ok, message = validate_numeric_fields(raw_item, ["quantidade", "valor_unitario"])
+        if not ok:
+            raise ValueError(f"{produto}: {message}")
+        items.append((produto, int(raw_item["quantidade"]), float(raw_item["valor_unitario"])))
+    return items
+
+
+def movement_payment_rows(items, data):
+    """Calcula o pagamento de cada item (o acréscimo do dinheiro sujo vale para todos)."""
+    rows = []
+    for produto, quantidade, valor_unitario in items:
+        money_type, valor_base, surcharge, valor_total, dirty_percentage = calculate_payment_values(
+            quantidade * valor_unitario,
+            data.get("tipo_dinheiro"),
+            data.get("percentual_dinheiro_sujo"),
+        )
+        rows.append({
+            "produto": produto, "quantidade": quantidade, "valor_unitario": valor_unitario,
+            "tipo_dinheiro": money_type, "valor_base": valor_base, "acrescimo": surcharge,
+            "valor_total": valor_total, "percentual": dirty_percentage,
+        })
+    return rows
+
+
+def movement_response(kind, ids, rows, family):
+    total = round(sum(row["valor_total"] for row in rows), 2)
+    first = rows[0]
+    label = "Compra" if kind == "compra" else "Venda"
+    message = f"{label} salva com sucesso." if len(rows) == 1 else f"{label} salva com {len(rows)} itens."
+    return {
+        "ok": True,
+        "message": message,
+        "id": ids[0],
+        "ids": ids,
+        "itens": len(rows),
+        "valor_total": total,
+        "tipo_dinheiro": first["tipo_dinheiro"],
+        "valor_base": round(sum(row["valor_base"] for row in rows), 2),
+        "acrescimo_dinheiro_sujo": round(sum(row["acrescimo"] for row in rows), 2),
+        "percentual_dinheiro_sujo": first["percentual"],
+        "familia_id": family["id"],
+    }
+
+
 def normalize_compra(row):
     item = row_to_dict(row, COMPRAS_HEADERS)
     item["familia_id"] = str(item.get("familia_id") or "").strip()
@@ -3966,16 +4035,11 @@ def list_compras():
 def create_compra():
     try:
         data = request.get_json(silent=True)
-        ok, message = validate_numeric_fields(
-            data,
-            ["produto", "quem_pediu", "valor_unitario", "quantidade"]
-        )
-
-        if not ok:
-            return error_response(message, 400)
+        if not isinstance(data, dict):
+            return error_response("JSON inválido.", 400)
 
         try:
-            produto = clean_text_field(data, "produto", "Produto")
+            items = parse_movement_items(data)
             quem_pediu = clean_text_field(data, "quem_pediu", "Quem pediu")
             observacao = clean_text_field(data, "observacao", "Observação", max_length=MAX_OBSERVATION_LENGTH, required=False)
             family_id = str(data.get("familia_id") or "").strip()
@@ -3986,56 +4050,43 @@ def create_compra():
                 family = {"id": "", "nome": "", "icone": ""}
                 quem_vendeu = clean_text_field(data, "quem_vendeu", "Quem vendeu")
                 validate_manual_party_against_families(quem_vendeu)
-        except ValueError as validation_error:
-            return error_response(str(validation_error), 400)
-
-        quantidade = int(data["quantidade"])
-        valor_unitario = float(data["valor_unitario"])
-        try:
-            money_type, valor_base, surcharge, valor_total, dirty_percentage = calculate_payment_values(
-                quantidade * valor_unitario,
-                data.get("tipo_dinheiro"),
-                data.get("percentual_dinheiro_sujo"),
-            )
+            rows = movement_payment_rows(items, data)
         except ValueError as validation_error:
             return error_response(str(validation_error), 400)
 
         agora = format_timestamp()
-        registro_id = generate_record_id("KKSC")
+        ids = []
+        sheet_rows = []
+        for row in rows:
+            registro_id = generate_record_id("KKSC")
+            while registro_id in ids:
+                registro_id = generate_record_id("KKSC")
+            ids.append(registro_id)
+            sheet_rows.append([
+                registro_id,
+                agora,
+                row["produto"],
+                quem_pediu,
+                quem_vendeu,
+                row["valor_unitario"],
+                row["quantidade"],
+                row["valor_total"],
+                observacao,
+                row["tipo_dinheiro"],
+                row["valor_base"],
+                row["acrescimo"],
+                row["percentual"],
+                family["id"],
+                family["nome"],
+                family["icone"],
+            ])
 
         worksheet = get_compras_worksheet()
-        worksheet.append_row([
-            registro_id,
-            agora,
-            produto,
-            quem_pediu,
-            quem_vendeu,
-            valor_unitario,
-            quantidade,
-            valor_total,
-            observacao,
-            money_type,
-            valor_base,
-            surcharge,
-            dirty_percentage,
-            family["id"],
-            family["nome"],
-            family["icone"],
-        ], value_input_option="RAW")
+        worksheet.append_rows(sheet_rows, value_input_option="RAW")
         invalidate_values_cache(COMPRAS_WORKSHEET_NAME)
-        log_info(f"Compra registrada com sucesso. ID={registro_id}")
+        log_info(f"Compra registrada com sucesso. IDs={','.join(ids)}")
 
-        return jsonify({
-            "ok": True,
-            "message": "Compra salva com sucesso.",
-            "id": registro_id,
-            "valor_total": valor_total,
-            "tipo_dinheiro": money_type,
-            "valor_base": valor_base,
-            "acrescimo_dinheiro_sujo": surcharge,
-            "percentual_dinheiro_sujo": dirty_percentage,
-            "familia_id": family["id"],
-        }), 201
+        return jsonify(movement_response("compra", ids, rows, family)), 201
 
     except Exception as e:
         log_error("Falha em /api/compras [POST]", e)
@@ -4096,16 +4147,11 @@ def list_vendas():
 def create_venda():
     try:
         data = request.get_json(silent=True)
-        ok, message = validate_numeric_fields(
-            data,
-            ["produto", "quem_vende", "valor_unitario", "quantidade"]
-        )
-
-        if not ok:
-            return error_response(message, 400)
+        if not isinstance(data, dict):
+            return error_response("JSON inválido.", 400)
 
         try:
-            produto = clean_text_field(data, "produto", "Produto")
+            items = parse_movement_items(data)
             quem_vende = clean_text_field(data, "quem_vende", "Quem vende")
             observacao = clean_text_field(data, "observacao", "Observação", max_length=MAX_OBSERVATION_LENGTH, required=False)
             family_id = str(data.get("familia_id") or "").strip()
@@ -4116,57 +4162,44 @@ def create_venda():
                 family = {"id": "", "nome": "", "icone": ""}
                 quem_compra = clean_text_field(data, "quem_compra", "Quem compra")
                 validate_manual_party_against_families(quem_compra)
-        except ValueError as validation_error:
-            return error_response(str(validation_error), 400)
-
-        quantidade = int(data["quantidade"])
-        valor_unitario = float(data["valor_unitario"])
-        try:
-            money_type, valor_base, surcharge, valor_total, dirty_percentage = calculate_payment_values(
-                quantidade * valor_unitario,
-                data.get("tipo_dinheiro"),
-                data.get("percentual_dinheiro_sujo"),
-            )
+            rows = movement_payment_rows(items, data)
         except ValueError as validation_error:
             return error_response(str(validation_error), 400)
 
         agora = format_timestamp()
-        registro_id = generate_record_id("KKSV")
+        ids = []
+        sheet_rows = []
+        for row in rows:
+            registro_id = generate_record_id("KKSV")
+            while registro_id in ids:
+                registro_id = generate_record_id("KKSV")
+            ids.append(registro_id)
+            sheet_rows.append([
+                registro_id,
+                agora,
+                row["produto"],
+                quem_compra,
+                quem_vende,
+                row["valor_unitario"],
+                row["quantidade"],
+                row["valor_total"],
+                observacao,
+                family["id"],
+                family["nome"],
+                family["icone"],
+                "",
+                row["tipo_dinheiro"],
+                row["valor_base"],
+                row["acrescimo"],
+                row["percentual"],
+            ])
 
         worksheet = get_vendas_worksheet()
-        worksheet.append_row([
-            registro_id,
-            agora,
-            produto,
-            quem_compra,
-            quem_vende,
-            valor_unitario,
-            quantidade,
-            valor_total,
-            observacao,
-            family["id"],
-            family["nome"],
-            family["icone"],
-            "",
-            money_type,
-            valor_base,
-            surcharge,
-            dirty_percentage,
-        ], value_input_option="RAW")
+        worksheet.append_rows(sheet_rows, value_input_option="RAW")
         invalidate_values_cache(VENDAS_WORKSHEET_NAME)
-        log_info(f"Venda registrada com sucesso. ID={registro_id}")
+        log_info(f"Venda registrada com sucesso. IDs={','.join(ids)}")
 
-        return jsonify({
-            "ok": True,
-            "message": "Venda salva com sucesso.",
-            "id": registro_id,
-            "valor_total": valor_total,
-            "familia_id": family["id"],
-            "tipo_dinheiro": money_type,
-            "valor_base": valor_base,
-            "acrescimo_dinheiro_sujo": surcharge,
-            "percentual_dinheiro_sujo": dirty_percentage,
-        }), 201
+        return jsonify(movement_response("venda", ids, rows, family)), 201
 
     except Exception as e:
         log_error("Falha em /api/vendas [POST]", e)
