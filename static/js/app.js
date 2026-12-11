@@ -564,7 +564,7 @@ function setMovTipo(tipo){
   setText("m_avulso_label", labels.avulso);
   setText("m_responsavel_label", labels.responsavel);
   setText("movSubmitBtn", movEdicao ? "Salvar alteração" : labels.submit);
-  setText("m_items_help", movEdicao ? "Corrija o produto, a quantidade, o valor ou o pagamento e salve." : labels.help);
+  setText("m_items_help", movEdicao ? "Corrija o produto, a quantidade, o valor ou o pagamento e salve. Se lançou como venda o que era compra (ou o contrário), troque em Venda/Compra acima." : labels.help);
   if(movAvulsoInput) movAvulsoInput.placeholder = labels.avulsoPlaceholder;
   const itemInput = document.getElementById("m_produto");
   if(itemInput) itemInput.placeholder = labels.itemPlaceholder;
@@ -600,7 +600,7 @@ function startMovEdit(tipo, id){
   const source = tipo === "venda" ? vendasCache : comprasCache;
   const item = source.find(entry => entry.id === id);
   if(!item || !movForm) return;
-  movEdicao = {tipo, id, familiaId:String(item.familia_id || "")};
+  movEdicao = {tipo, id, familiaId:String(item.familia_id || ""), data:item.data || "", encomenda:Boolean(tipo === "venda" && item.encomenda_id)};
   setMovTipo(tipo);
   clearMovItems();
   addMovItem(item.produto, {focus:false});
@@ -641,8 +641,18 @@ document.getElementById("movCancelEditBtn")?.addEventListener("click", () => {
 
 document.querySelectorAll("button[data-mov-type]").forEach(button => {
   button.addEventListener("click", () => {
-    if(movEdicao && button.dataset.movType !== movEdicao.tipo) resetMovForm();
+    // Na edição, trocar Venda/Compra corrige um registro lançado no tipo errado
+    // (ao salvar, ele sai de uma lista e entra na outra com a mesma data).
+    if(movEdicao && movEdicao.encomenda && button.dataset.movType !== movEdicao.tipo){
+      setFeedback(movFeedback, "Essa venda veio de uma encomenda entregue e não pode virar compra.", true);
+      return;
+    }
     setMovTipo(button.dataset.movType);
+    if(movEdicao){
+      setFeedback(movFeedback, movTipo === movEdicao.tipo
+        ? `Editando ${movTipo} de ${movEdicao.data || ""}.`
+        : `Este registro vai deixar de ser ${movEdicao.tipo} e passar a ser ${movTipo} quando você salvar.`);
+    }
     setDisclosurePanelOpen("movEntryPanel", true);
   });
 });
@@ -1106,8 +1116,12 @@ movForm?.addEventListener("submit", async (e) => {
     delete editPayload.itens;
     try{
       setFeedback(movFeedback, "Salvando alteração...");
-      const {res, data} = await fetchJson(`/api/${isVenda ? "vendas" : "compras"}/${encodeURIComponent(movEdicao.id)}`, {
-        method:"PUT",
+      const trocandoTipo = movTipo !== movEdicao.tipo;
+      const editUrl = trocandoTipo
+        ? `/api/movimentacoes/${movEdicao.tipo}/${encodeURIComponent(movEdicao.id)}/trocar-tipo`
+        : `/api/${isVenda ? "vendas" : "compras"}/${encodeURIComponent(movEdicao.id)}`;
+      const {res, data} = await fetchJson(editUrl, {
+        method:trocandoTipo ? "POST" : "PUT",
         headers:csrfHeaders({"Content-Type":"application/json"}),
         body:JSON.stringify(editPayload)
       });
@@ -1116,6 +1130,7 @@ movForm?.addEventListener("submit", async (e) => {
         resetMovForm();
         setFeedback(movFeedback, data.message || "Registro atualizado.");
         await loadAll();
+        if(trocandoTipo && movFiltro !== "all" && movFiltro !== movTipo) setMovFiltro(movTipo);
       }
     }catch(error){
       setFeedback(movFeedback, `Falha ao atualizar: ${error.message}`, true);

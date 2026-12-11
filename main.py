@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.12.08-editar-movimentacoes"
+APP_RELEASE = "2026.12.11-trocar-compra-venda"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -4317,6 +4317,81 @@ def update_venda(registro_id):
         return jsonify({"ok": True, "message": "Venda atualizada.", "id": registro_id, "valor_total": item["valor_total"]})
     except Exception as e:
         log_error("Falha em /api/vendas/<id> [PUT]", e)
+        return error_response(str(e))
+
+
+def converted_record_id(registro_id, destino):
+    """Mesmo id com o prefixo do outro tipo (KKSC-... <-> KKSV-...), para dar para rastrear."""
+    prefix = "KKSC" if destino == "compra" else "KKSV"
+    parts = str(registro_id or "").split("-", 1)
+    if len(parts) == 2 and parts[0] in ("KKSC", "KKSV") and parts[1]:
+        return f"{prefix}-{parts[1]}"
+    return generate_record_id(prefix)
+
+
+@app.post("/api/movimentacoes/<origem>/<registro_id>/trocar-tipo")
+@require_admin
+def trocar_tipo_movimentacao(origem, registro_id):
+    """Corrige um registro lançado no tipo errado: uma venda que era compra, ou o contrário.
+    A linha sai de uma planilha e entra na outra com os dados corrigidos, mantendo a data."""
+    try:
+        if origem not in ("compra", "venda"):
+            return error_response("Tipo de origem inválido.", 404)
+        destino = "venda" if origem == "compra" else "compra"
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return error_response("JSON inválido.", 400)
+        with _sheets_lock:
+            origem_ws = get_compras_worksheet() if origem == "compra" else get_vendas_worksheet()
+            destino_ws = get_vendas_worksheet() if origem == "compra" else get_compras_worksheet()
+            origem_nome = COMPRAS_WORKSHEET_NAME if origem == "compra" else VENDAS_WORKSHEET_NAME
+            destino_nome = VENDAS_WORKSHEET_NAME if origem == "compra" else COMPRAS_WORKSHEET_NAME
+            row_index, row = find_row_by_id(origem_ws, registro_id)
+            if not row_index:
+                return error_response(f"{origem.capitalize()} não encontrada.", 404)
+            old = normalize_compra(row) if origem == "compra" else normalize_venda(row)
+            if origem == "venda" and old.get("encomenda_id"):
+                return error_response("Essa venda veio de uma encomenda entregue e não pode virar compra. Edite pela aba Encomendas.", 400)
+            try:
+                item = single_movement_item_for_edit(data)
+                observacao = clean_text_field(data, "observacao", "Observação", max_length=MAX_OBSERVATION_LENGTH, required=False)
+                if destino == "compra":
+                    responsavel = clean_text_field(data, "quem_pediu", "Quem pediu")
+                    family, parte = movement_family_for_edit(data, old, "quem_vendeu", "Quem vendeu")
+                else:
+                    responsavel = clean_text_field(data, "quem_vende", "Quem vende")
+                    family, parte = movement_family_for_edit(data, old, "quem_compra", "Quem compra")
+            except ValueError as validation_error:
+                return error_response(str(validation_error), 400)
+            novo_id = converted_record_id(registro_id, destino)
+            data_registro = old.get("data") or format_timestamp()
+            if destino == "compra":
+                new_row = compra_sheet_row(novo_id, data_registro, item, responsavel, parte, observacao, family)
+            else:
+                new_row = venda_sheet_row(novo_id, data_registro, item, parte, responsavel, observacao, family)
+            # Grava no destino antes de apagar a origem: se algo falhar no meio, nada se perde.
+            destino_ws.append_rows([new_row], value_input_option="RAW")
+            invalidate_values_cache(destino_nome)
+            row_index, _ = find_row_by_id(origem_ws, registro_id)
+            if row_index:
+                origem_ws.delete_rows(row_index)
+            invalidate_values_cache(origem_nome)
+
+        user = get_current_user()
+        log_info(
+            f"Registro trocado de {origem} para {destino}. ID={registro_id} -> {novo_id} "
+            f"{item['quantidade']}x {item['produto']} {item['valor_total']} ({item['tipo_dinheiro']}) "
+            f"por={user['display_name'] if user else '?'}"
+        )
+        return jsonify({
+            "ok": True,
+            "message": f"Registro corrigido: agora é {destino}.",
+            "id": novo_id,
+            "tipo": destino,
+            "valor_total": item["valor_total"],
+        })
+    except Exception as e:
+        log_error("Falha em /api/movimentacoes/<origem>/<id>/trocar-tipo", e)
         return error_response(str(e))
 
 
