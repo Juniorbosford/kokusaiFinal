@@ -2161,8 +2161,9 @@ function renderMovimentacoes(){
     const editBtn = canWrite
       ? `<button type="button" class="link-edit" data-editar-mov="${escapeHtml(item.tipo)}" data-mov-id="${escapeHtml(item.id)}">Editar</button>`
       : "";
-    const removeBtn = !isVenda && canWrite
-      ? `<button type="button" class="link-danger" data-remover-compra="${escapeHtml(item.id)}" data-compra-desc="${escapeHtml(`${item.quantidade}x ${item.produto} — ${currency(item.valor_total)} (${item.data})`)}">Remover</button>`
+    // Vendas que vieram de encomenda entregue são corrigidas pela aba Encomendas.
+    const removeBtn = canWrite && !(isVenda && item.encomenda_id)
+      ? `<button type="button" class="link-danger" data-remover-mov="${escapeHtml(item.tipo)}" data-remover-compra="${escapeHtml(item.id)}" data-compra-desc="${escapeHtml(`${item.quantidade}x ${item.produto} — ${currency(item.valor_total)} (${item.data})`)}">Remover</button>`
       : "";
     return `<tr>
       <td>${escapeHtml(String(item.data || "").replace(/(\d{1,2}:\d{2}):\d{2}$/, "$1"))}</td>
@@ -3244,26 +3245,28 @@ movTable?.addEventListener("click", event => {
   startMovEdit(button.dataset.editarMov, button.dataset.movId);
 });
 
-/* ===== Remover compra ===== */
+/* ===== Remover compra ou venda ===== */
 movTable?.addEventListener("click", async event => {
   const button = event.target.closest("[data-remover-compra]");
   if(!button || !canWrite) return;
-  const description = button.dataset.compraDesc || "esta compra";
-  if(!window.confirm(`Remover esta compra?\n\n${description}\n\nEla será apagada da planilha e deixará de entrar nos totais e no ranking. Essa ação não pode ser desfeita.`)) return;
+  const isVenda = button.dataset.removerMov === "venda";
+  const nome = isVenda ? "venda" : "compra";
+  const description = button.dataset.compraDesc || `esta ${nome}`;
+  if(!window.confirm(`Remover esta ${nome}?\n\n${description}\n\nEla será apagada da planilha e deixará de entrar nos totais e no ranking. Essa ação não pode ser desfeita.`)) return;
   button.disabled = true;
   try{
-    const {res, data} = await fetchJson(`/api/compras/${encodeURIComponent(button.dataset.removerCompra)}`, {
+    const {res, data} = await fetchJson(`/api/${isVenda ? "vendas" : "compras"}/${encodeURIComponent(button.dataset.removerCompra)}`, {
       method:"DELETE",
       headers: csrfHeaders()
     });
     if(!res.ok){
-      window.alert(data.error || "Não foi possível remover a compra.");
+      window.alert(data.error || `Não foi possível remover a ${nome}.`);
       button.disabled = false;
       return;
     }
     await Promise.all([loadMovimentacoes(), loadResumo(), loadRelatorio()]);
   }catch(error){
-    window.alert(`Falha ao remover a compra: ${error.message}`);
+    window.alert(`Falha ao remover a ${nome}: ${error.message}`);
     button.disabled = false;
   }
 });

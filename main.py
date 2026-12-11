@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.12.11-trocar-compra-venda"
+APP_RELEASE = "2026.12.11-remover-venda"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -4392,6 +4392,34 @@ def trocar_tipo_movimentacao(origem, registro_id):
         })
     except Exception as e:
         log_error("Falha em /api/movimentacoes/<origem>/<id>/trocar-tipo", e)
+        return error_response(str(e))
+
+
+@app.delete("/api/vendas/<registro_id>")
+@require_admin
+def delete_venda(registro_id):
+    try:
+        with _sheets_lock:
+            worksheet = get_vendas_worksheet()
+            row_index, row = find_row_by_id(worksheet, registro_id)
+            if not row_index:
+                return error_response("Venda não encontrada.", 404)
+            venda = normalize_venda(row)
+            if venda.get("encomenda_id"):
+                return error_response("Essa venda veio de uma encomenda entregue. Corrija pela aba Encomendas.", 400)
+            worksheet.delete_rows(row_index)
+            invalidate_values_cache(VENDAS_WORKSHEET_NAME)
+
+        user = get_current_user()
+        # A linha some da planilha de forma definitiva; este log é o único rastro de quem removeu o quê.
+        log_info(
+            "Venda removida. "
+            f"ID={registro_id} produto={venda.get('produto')} quantidade={venda.get('quantidade')} "
+            f"total={venda.get('valor_total')} por={user['display_name'] if user else '?'}"
+        )
+        return jsonify({"ok": True, "message": "Venda removida com sucesso.", "id": registro_id})
+    except Exception as e:
+        log_error("Falha em /api/vendas/<id> [DELETE]", e)
         return error_response(str(e))
 
 
