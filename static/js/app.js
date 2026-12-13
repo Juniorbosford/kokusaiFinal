@@ -1227,6 +1227,30 @@ encomendaForm?.addEventListener("submit", async (e) => {
   }
 });
 
+/* Responsável pelo contato da reunião: sugere nomes já usados para não variar a grafia. */
+function atualizarResponsaveisDatalist(){
+  const datalist = document.getElementById("responsaveisDatalist");
+  if(!datalist) return;
+  const nomes = new Map();
+  [...familiasCache, ...reunioesCache].forEach(item => {
+    const nome = String(item?.responsavel_contato || "").trim();
+    const key = personKey(nome);
+    if(key && !nomes.has(key)) nomes.set(key, nome);
+  });
+  datalist.innerHTML = [...nomes.values()]
+    .sort((a, b) => a.localeCompare(b, "pt-BR"))
+    .map(nome => `<option value="${escapeHtml(nome)}"></option>`).join("");
+}
+
+/* Ao escolher uma família já cadastrada, puxa o responsável dela se o campo estiver vazio. */
+document.getElementById("r_gangue")?.addEventListener("change", () => {
+  const campo = document.getElementById("r_responsavel");
+  if(!campo || campo.value.trim()) return;
+  const key = personKey(inputValue("r_gangue"));
+  const family = familiasCache.find(item => personKey(item.nome) === key);
+  if(family?.responsavel_contato) campo.value = family.responsavel_contato;
+});
+
 function resetReuniaoForm(){
   reuniaoEmEdicaoId = null;
   reuniaoForm?.reset();
@@ -1243,6 +1267,7 @@ function iniciarEdicaoReuniao(id){
   document.getElementById("r_titulo").value = item.titulo || "";
   document.getElementById("r_gangue").value = item.gangue || "";
   document.getElementById("r_icone").value = item.icone || "";
+  document.getElementById("r_responsavel").value = item.responsavel_contato || "";
   document.getElementById("r_data").value = item.data || "";
   document.getElementById("r_horario").value = item.horario || "";
   document.getElementById("r_local").value = item.local || "";
@@ -1264,6 +1289,7 @@ reuniaoForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const payload = {
     titulo: inputValue("r_titulo"), gangue: inputValue("r_gangue"), icone: inputValue("r_icone"),
+    responsavel_contato: inputValue("r_responsavel").trim(),
     data: inputValue("r_data"), horario: inputValue("r_horario"), local: inputValue("r_local"), pauta: inputValue("r_pauta")
   };
 
@@ -2494,6 +2520,7 @@ async function loadFamilias(){
 
     const items = Array.isArray(data) ? data : [];
     familiasCache = items;
+    atualizarResponsaveisDatalist();
     const abertas = items.filter(item => item.mercado === "Aberto").length;
     setText("familiasTotal", integer(items.length));
     setText("familiasAbertas", integer(abertas));
@@ -2583,6 +2610,7 @@ async function loadReunioes(){
     if(!res.ok){ reunioesGrid.innerHTML = `<div class="meeting-empty">${escapeHtml(data.error || "Erro ao carregar reuniões.")}</div>`; return; }
     const items = Array.isArray(data) ? data : [];
     reunioesCache = items;
+    atualizarResponsaveisDatalist();
     const finalizadas = items.filter(item => item.status === "Finalizada").length;
     const canceladas = items.filter(item => item.status === "Cancelada").length;
     const agendadas = items.length - finalizadas - canceladas;
