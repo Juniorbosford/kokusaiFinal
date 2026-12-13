@@ -564,7 +564,7 @@ function setMovTipo(tipo){
   setText("m_avulso_label", labels.avulso);
   setText("m_responsavel_label", labels.responsavel);
   setText("movSubmitBtn", movEdicao ? "Salvar alteração" : labels.submit);
-  setText("m_items_help", movEdicao ? "Corrija o produto, a quantidade, o valor ou o pagamento e salve." : labels.help);
+  setText("m_items_help", movEdicao ? "Corrija o produto, a quantidade, o valor ou o pagamento e salve. Se lançou como venda o que era compra (ou o contrário), troque em Venda/Compra acima." : labels.help);
   if(movAvulsoInput) movAvulsoInput.placeholder = labels.avulsoPlaceholder;
   const itemInput = document.getElementById("m_produto");
   if(itemInput) itemInput.placeholder = labels.itemPlaceholder;
@@ -600,7 +600,7 @@ function startMovEdit(tipo, id){
   const source = tipo === "venda" ? vendasCache : comprasCache;
   const item = source.find(entry => entry.id === id);
   if(!item || !movForm) return;
-  movEdicao = {tipo, id, familiaId:String(item.familia_id || "")};
+  movEdicao = {tipo, id, familiaId:String(item.familia_id || ""), data:item.data || "", encomenda:Boolean(tipo === "venda" && item.encomenda_id)};
   setMovTipo(tipo);
   clearMovItems();
   addMovItem(item.produto, {focus:false});
@@ -641,8 +641,18 @@ document.getElementById("movCancelEditBtn")?.addEventListener("click", () => {
 
 document.querySelectorAll("button[data-mov-type]").forEach(button => {
   button.addEventListener("click", () => {
-    if(movEdicao && button.dataset.movType !== movEdicao.tipo) resetMovForm();
+    // Na edição, trocar Venda/Compra corrige um registro lançado no tipo errado
+    // (ao salvar, ele sai de uma lista e entra na outra com a mesma data).
+    if(movEdicao && movEdicao.encomenda && button.dataset.movType !== movEdicao.tipo){
+      setFeedback(movFeedback, "Essa venda veio de uma encomenda entregue e não pode virar compra.", true);
+      return;
+    }
     setMovTipo(button.dataset.movType);
+    if(movEdicao){
+      setFeedback(movFeedback, movTipo === movEdicao.tipo
+        ? `Editando ${movTipo} de ${movEdicao.data || ""}.`
+        : `Este registro vai deixar de ser ${movEdicao.tipo} e passar a ser ${movTipo} quando você salvar.`);
+    }
     setDisclosurePanelOpen("movEntryPanel", true);
   });
 });
@@ -1106,8 +1116,12 @@ movForm?.addEventListener("submit", async (e) => {
     delete editPayload.itens;
     try{
       setFeedback(movFeedback, "Salvando alteração...");
-      const {res, data} = await fetchJson(`/api/${isVenda ? "vendas" : "compras"}/${encodeURIComponent(movEdicao.id)}`, {
-        method:"PUT",
+      const trocandoTipo = movTipo !== movEdicao.tipo;
+      const editUrl = trocandoTipo
+        ? `/api/movimentacoes/${movEdicao.tipo}/${encodeURIComponent(movEdicao.id)}/trocar-tipo`
+        : `/api/${isVenda ? "vendas" : "compras"}/${encodeURIComponent(movEdicao.id)}`;
+      const {res, data} = await fetchJson(editUrl, {
+        method:trocandoTipo ? "POST" : "PUT",
         headers:csrfHeaders({"Content-Type":"application/json"}),
         body:JSON.stringify(editPayload)
       });
@@ -1116,6 +1130,7 @@ movForm?.addEventListener("submit", async (e) => {
         resetMovForm();
         setFeedback(movFeedback, data.message || "Registro atualizado.");
         await loadAll();
+        if(trocandoTipo && movFiltro !== "all" && movFiltro !== movTipo) setMovFiltro(movTipo);
       }
     }catch(error){
       setFeedback(movFeedback, `Falha ao atualizar: ${error.message}`, true);
@@ -1212,6 +1227,30 @@ encomendaForm?.addEventListener("submit", async (e) => {
   }
 });
 
+/* Responsável pelo contato da reunião: sugere nomes já usados para não variar a grafia. */
+function atualizarResponsaveisDatalist(){
+  const datalist = document.getElementById("responsaveisDatalist");
+  if(!datalist) return;
+  const nomes = new Map();
+  [...familiasCache, ...reunioesCache].forEach(item => {
+    const nome = String(item?.responsavel_contato || "").trim();
+    const key = personKey(nome);
+    if(key && !nomes.has(key)) nomes.set(key, nome);
+  });
+  datalist.innerHTML = [...nomes.values()]
+    .sort((a, b) => a.localeCompare(b, "pt-BR"))
+    .map(nome => `<option value="${escapeHtml(nome)}"></option>`).join("");
+}
+
+/* Ao escolher uma família já cadastrada, puxa o responsável dela se o campo estiver vazio. */
+document.getElementById("r_gangue")?.addEventListener("change", () => {
+  const campo = document.getElementById("r_responsavel");
+  if(!campo || campo.value.trim()) return;
+  const key = personKey(inputValue("r_gangue"));
+  const family = familiasCache.find(item => personKey(item.nome) === key);
+  if(family?.responsavel_contato) campo.value = family.responsavel_contato;
+});
+
 function resetReuniaoForm(){
   reuniaoEmEdicaoId = null;
   reuniaoForm?.reset();
@@ -1228,6 +1267,7 @@ function iniciarEdicaoReuniao(id){
   document.getElementById("r_titulo").value = item.titulo || "";
   document.getElementById("r_gangue").value = item.gangue || "";
   document.getElementById("r_icone").value = item.icone || "";
+  document.getElementById("r_responsavel").value = item.responsavel_contato || "";
   document.getElementById("r_data").value = item.data || "";
   document.getElementById("r_horario").value = item.horario || "";
   document.getElementById("r_local").value = item.local || "";
@@ -1249,6 +1289,7 @@ reuniaoForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const payload = {
     titulo: inputValue("r_titulo"), gangue: inputValue("r_gangue"), icone: inputValue("r_icone"),
+    responsavel_contato: inputValue("r_responsavel").trim(),
     data: inputValue("r_data"), horario: inputValue("r_horario"), local: inputValue("r_local"), pauta: inputValue("r_pauta")
   };
 
@@ -2232,8 +2273,9 @@ function renderMovimentacoes(){
     const editBtn = canWrite
       ? `<button type="button" class="link-edit" data-editar-mov="${escapeHtml(item.tipo)}" data-mov-id="${escapeHtml(item.id)}">Editar</button>`
       : "";
-    const removeBtn = !isVenda && canWrite
-      ? `<button type="button" class="link-danger" data-remover-compra="${escapeHtml(item.id)}" data-compra-desc="${escapeHtml(`${item.quantidade}x ${item.produto} — ${currency(item.valor_total)} (${item.data})`)}">Remover</button>`
+    // Vendas que vieram de encomenda entregue são corrigidas pela aba Encomendas.
+    const removeBtn = canWrite && !(isVenda && item.encomenda_id)
+      ? `<button type="button" class="link-danger" data-remover-mov="${escapeHtml(item.tipo)}" data-remover-compra="${escapeHtml(item.id)}" data-compra-desc="${escapeHtml(`${item.quantidade}x ${item.produto} — ${currency(item.valor_total)} (${item.data})`)}">Remover</button>`
       : "";
     return `<tr>
       <td>${escapeHtml(String(item.data || "").replace(/(\d{1,2}:\d{2}):\d{2}$/, "$1"))}</td>
@@ -2565,6 +2607,7 @@ async function loadFamilias(){
 
     const items = Array.isArray(data) ? data : [];
     familiasCache = items;
+    atualizarResponsaveisDatalist();
     const abertas = items.filter(item => item.mercado === "Aberto").length;
     setText("familiasTotal", integer(items.length));
     setText("familiasAbertas", integer(abertas));
@@ -2654,6 +2697,7 @@ async function loadReunioes(){
     if(!res.ok){ reunioesGrid.innerHTML = `<div class="meeting-empty">${escapeHtml(data.error || "Erro ao carregar reuniões.")}</div>`; return; }
     const items = Array.isArray(data) ? data : [];
     reunioesCache = items;
+    atualizarResponsaveisDatalist();
     const finalizadas = items.filter(item => item.status === "Finalizada").length;
     const canceladas = items.filter(item => item.status === "Cancelada").length;
     const agendadas = items.length - finalizadas - canceladas;
@@ -3316,26 +3360,28 @@ movTable?.addEventListener("click", event => {
   startMovEdit(button.dataset.editarMov, button.dataset.movId);
 });
 
-/* ===== Remover compra ===== */
+/* ===== Remover compra ou venda ===== */
 movTable?.addEventListener("click", async event => {
   const button = event.target.closest("[data-remover-compra]");
   if(!button || !canWrite) return;
-  const description = button.dataset.compraDesc || "esta compra";
-  if(!window.confirm(`Remover esta compra?\n\n${description}\n\nEla será apagada da planilha e deixará de entrar nos totais e no ranking. Essa ação não pode ser desfeita.`)) return;
+  const isVenda = button.dataset.removerMov === "venda";
+  const nome = isVenda ? "venda" : "compra";
+  const description = button.dataset.compraDesc || `esta ${nome}`;
+  if(!window.confirm(`Remover esta ${nome}?\n\n${description}\n\nEla será apagada da planilha e deixará de entrar nos totais e no ranking. Essa ação não pode ser desfeita.`)) return;
   button.disabled = true;
   try{
-    const {res, data} = await fetchJson(`/api/compras/${encodeURIComponent(button.dataset.removerCompra)}`, {
+    const {res, data} = await fetchJson(`/api/${isVenda ? "vendas" : "compras"}/${encodeURIComponent(button.dataset.removerCompra)}`, {
       method:"DELETE",
       headers: csrfHeaders()
     });
     if(!res.ok){
-      window.alert(data.error || "Não foi possível remover a compra.");
+      window.alert(data.error || `Não foi possível remover a ${nome}.`);
       button.disabled = false;
       return;
     }
     await Promise.all([loadMovimentacoes(), loadResumo(), loadRelatorio()]);
   }catch(error){
-    window.alert(`Falha ao remover a compra: ${error.message}`);
+    window.alert(`Falha ao remover a ${nome}: ${error.message}`);
     button.disabled = false;
   }
 });

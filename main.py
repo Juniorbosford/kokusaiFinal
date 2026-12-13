@@ -221,7 +221,11 @@ ENCOMENDAS_HEADERS = [
     "prioridade",
     "percentual_dinheiro_sujo",
 ]
-REUNIOES_HEADERS = ["id", "criado_em", "titulo", "gangue", "icone", "data", "horario", "local", "pauta", "status", "finalizada_em"]
+REUNIOES_HEADERS = [
+    "id", "criado_em", "titulo", "gangue", "icone", "data", "horario", "local", "pauta", "status", "finalizada_em",
+    "responsavel_contato",
+]
+REUNIOES_LAST_COLUMN = chr(ord("A") + len(REUNIOES_HEADERS) - 1)
 FAMILIAS_HEADERS = [
     "id",
     "criado_em",
@@ -2510,7 +2514,7 @@ def _ensure_familias_ready_locked(worksheet, force=False):
         _familias_maintenance_cache["checked_at"] = time.time()
 
 
-def upsert_family_from_meeting(name, icon=""):
+def upsert_family_from_meeting(name, icon="", responsible=""):
     canonical_name = canonical_family_name(name)
     key = normalized_lookup_key(canonical_name)
     if not key:
@@ -2530,6 +2534,10 @@ def upsert_family_from_meeting(name, icon=""):
             if icon and not str(padded[3]).strip():
                 padded[3] = str(icon).strip()
                 changed = True
+            responsible_index = FAMILIAS_HEADERS.index("responsavel_contato")
+            if responsible and not str(padded[responsible_index]).strip():
+                padded[responsible_index] = canonical_staff_name(responsible)
+                changed = True
             if changed:
                 padded[9] = format_timestamp()
                 worksheet.update(f"A{row_index}:O{row_index}", [padded[:len(FAMILIAS_HEADERS)]], value_input_option="RAW")
@@ -2541,6 +2549,7 @@ def upsert_family_from_meeting(name, icon=""):
             "icone": icon,
             "mercado": "Aberto",
             "observacao": "Incluída automaticamente após a finalização de uma reunião.",
+            "responsavel_contato": responsible,
         })
         worksheet.append_row(row, value_input_option="RAW")
         invalidate_values_cache(FAMILIAS_WORKSHEET_NAME)
@@ -3422,6 +3431,7 @@ def build_family_sales_report(month_value=None):
 def normalize_reuniao(row):
     item = row_to_dict(row, REUNIOES_HEADERS)
     item["gangue"] = canonical_family_name(item.get("gangue"))
+    item["responsavel_contato"] = canonical_staff_name(item.get("responsavel_contato"))
     raw_status = str(item.get("status", "")).strip().lower()
     if raw_status == "finalizada":
         item["status"] = "Finalizada"
@@ -4320,6 +4330,109 @@ def update_venda(registro_id):
         return error_response(str(e))
 
 
+def converted_record_id(registro_id, destino):
+    """Mesmo id com o prefixo do outro tipo (KKSC-... <-> KKSV-...), para dar para rastrear."""
+    prefix = "KKSC" if destino == "compra" else "KKSV"
+    parts = str(registro_id or "").split("-", 1)
+    if len(parts) == 2 and parts[0] in ("KKSC", "KKSV") and parts[1]:
+        return f"{prefix}-{parts[1]}"
+    return generate_record_id(prefix)
+
+
+@app.post("/api/movimentacoes/<origem>/<registro_id>/trocar-tipo")
+@require_admin
+def trocar_tipo_movimentacao(origem, registro_id):
+    """Corrige um registro lançado no tipo errado: uma venda que era compra, ou o contrário.
+    A linha sai de uma planilha e entra na outra com os dados corrigidos, mantendo a data."""
+    try:
+        if origem not in ("compra", "venda"):
+            return error_response("Tipo de origem inválido.", 404)
+        destino = "venda" if origem == "compra" else "compra"
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return error_response("JSON inválido.", 400)
+        with _sheets_lock:
+            origem_ws = get_compras_worksheet() if origem == "compra" else get_vendas_worksheet()
+            destino_ws = get_vendas_worksheet() if origem == "compra" else get_compras_worksheet()
+            origem_nome = COMPRAS_WORKSHEET_NAME if origem == "compra" else VENDAS_WORKSHEET_NAME
+            destino_nome = VENDAS_WORKSHEET_NAME if origem == "compra" else COMPRAS_WORKSHEET_NAME
+            row_index, row = find_row_by_id(origem_ws, registro_id)
+            if not row_index:
+                return error_response(f"{origem.capitalize()} não encontrada.", 404)
+            old = normalize_compra(row) if origem == "compra" else normalize_venda(row)
+            if origem == "venda" and old.get("encomenda_id"):
+                return error_response("Essa venda veio de uma encomenda entregue e não pode virar compra. Edite pela aba Encomendas.", 400)
+            try:
+                item = single_movement_item_for_edit(data)
+                observacao = clean_text_field(data, "observacao", "Observação", max_length=MAX_OBSERVATION_LENGTH, required=False)
+                if destino == "compra":
+                    responsavel = clean_text_field(data, "quem_pediu", "Quem pediu")
+                    family, parte = movement_family_for_edit(data, old, "quem_vendeu", "Quem vendeu")
+                else:
+                    responsavel = clean_text_field(data, "quem_vende", "Quem vende")
+                    family, parte = movement_family_for_edit(data, old, "quem_compra", "Quem compra")
+            except ValueError as validation_error:
+                return error_response(str(validation_error), 400)
+            novo_id = converted_record_id(registro_id, destino)
+            data_registro = old.get("data") or format_timestamp()
+            if destino == "compra":
+                new_row = compra_sheet_row(novo_id, data_registro, item, responsavel, parte, observacao, family)
+            else:
+                new_row = venda_sheet_row(novo_id, data_registro, item, parte, responsavel, observacao, family)
+            # Grava no destino antes de apagar a origem: se algo falhar no meio, nada se perde.
+            destino_ws.append_rows([new_row], value_input_option="RAW")
+            invalidate_values_cache(destino_nome)
+            row_index, _ = find_row_by_id(origem_ws, registro_id)
+            if row_index:
+                origem_ws.delete_rows(row_index)
+            invalidate_values_cache(origem_nome)
+
+        user = get_current_user()
+        log_info(
+            f"Registro trocado de {origem} para {destino}. ID={registro_id} -> {novo_id} "
+            f"{item['quantidade']}x {item['produto']} {item['valor_total']} ({item['tipo_dinheiro']}) "
+            f"por={user['display_name'] if user else '?'}"
+        )
+        return jsonify({
+            "ok": True,
+            "message": f"Registro corrigido: agora é {destino}.",
+            "id": novo_id,
+            "tipo": destino,
+            "valor_total": item["valor_total"],
+        })
+    except Exception as e:
+        log_error("Falha em /api/movimentacoes/<origem>/<id>/trocar-tipo", e)
+        return error_response(str(e))
+
+
+@app.delete("/api/vendas/<registro_id>")
+@require_admin
+def delete_venda(registro_id):
+    try:
+        with _sheets_lock:
+            worksheet = get_vendas_worksheet()
+            row_index, row = find_row_by_id(worksheet, registro_id)
+            if not row_index:
+                return error_response("Venda não encontrada.", 404)
+            venda = normalize_venda(row)
+            if venda.get("encomenda_id"):
+                return error_response("Essa venda veio de uma encomenda entregue. Corrija pela aba Encomendas.", 400)
+            worksheet.delete_rows(row_index)
+            invalidate_values_cache(VENDAS_WORKSHEET_NAME)
+
+        user = get_current_user()
+        # A linha some da planilha de forma definitiva; este log é o único rastro de quem removeu o quê.
+        log_info(
+            "Venda removida. "
+            f"ID={registro_id} produto={venda.get('produto')} quantidade={venda.get('quantidade')} "
+            f"total={venda.get('valor_total')} por={user['display_name'] if user else '?'}"
+        )
+        return jsonify({"ok": True, "message": "Venda removida com sucesso.", "id": registro_id})
+    except Exception as e:
+        log_error("Falha em /api/vendas/<id> [DELETE]", e)
+        return error_response(str(e))
+
+
 @app.get("/api/resumo")
 @require_staff
 def resumo_compras():
@@ -5007,8 +5120,11 @@ def list_reunioes():
         }
         for reuniao in reunioes:
             family = families_by_name.get(normalized_lookup_key(reuniao.get("gangue")))
+            # O responsável escrito na própria reunião vale primeiro; sem ele, usa o do cadastro da família.
+            reuniao["responsavel_reuniao"] = reuniao.get("responsavel_contato") or ""
             if family:
-                reuniao["responsavel_contato"] = family.get("responsavel_contato") or ""
+                reuniao["familia_cadastrada"] = True
+                reuniao["responsavel_contato"] = reuniao["responsavel_reuniao"] or family.get("responsavel_contato") or ""
                 reuniao["mercado"] = family.get("mercado") or "Aberto"
         status_order = {"Agendada": 0, "Aguardando confirmação": 1, "Cancelada": 2, "Finalizada": 3}
         reunioes.sort(key=lambda item: (status_order.get(item.get("status"), 0), item.get("data", ""), item.get("horario", "")))
@@ -5034,6 +5150,9 @@ def create_reuniao():
             horario = clean_text_field(data, "horario", "Horário", max_length=5)
             local = clean_text_field(data, "local", "Local", required=False)
             pauta = clean_text_field(data, "pauta", "Pauta", max_length=MAX_OBSERVATION_LENGTH, required=False)
+            responsavel = canonical_staff_name(clean_text_field(
+                data, "responsavel_contato", "Responsável pelo contato", max_length=120, required=False,
+            ))
         except ValueError as validation_error:
             return error_response(str(validation_error), 400)
 
@@ -5047,7 +5166,7 @@ def create_reuniao():
         worksheet = get_reunioes_worksheet()
         worksheet.append_row([
             registro_id, format_timestamp(), titulo, gangue, icone, data_reuniao, horario,
-            local, pauta, "Agendada", ""
+            local, pauta, "Agendada", "", responsavel,
         ], value_input_option="RAW")
         invalidate_values_cache(REUNIOES_WORKSHEET_NAME)
         return jsonify({"ok": True, "message": "Reunião agendada com sucesso.", "id": registro_id}), 201
@@ -5072,6 +5191,9 @@ def update_reuniao(registro_id):
             horario = clean_text_field(data, "horario", "Horário", max_length=5)
             local = clean_text_field(data, "local", "Local", required=False)
             pauta = clean_text_field(data, "pauta", "Pauta", max_length=MAX_OBSERVATION_LENGTH, required=False)
+            responsavel = canonical_staff_name(clean_text_field(
+                data, "responsavel_contato", "Responsável pelo contato", max_length=120, required=False,
+            ))
         except ValueError as validation_error:
             return error_response(str(validation_error), 400)
 
@@ -5096,12 +5218,13 @@ def update_reuniao(registro_id):
         row[6] = horario
         row[7] = local
         row[8] = pauta
+        row[11] = responsavel
         # Ao confirmar novos dados de uma reunião pendente, ela passa a estar agendada.
         if str(row[9]).strip().lower() in {"aguardando confirmação", "aguardando confirmacao", "a confirmar"}:
             row[9] = "Agendada"
             row[10] = ""
 
-        worksheet.update(f"A{row_index}:K{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
+        worksheet.update(f"A{row_index}:{REUNIOES_LAST_COLUMN}{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
         invalidate_values_cache(REUNIOES_WORKSHEET_NAME)
         return jsonify({"ok": True, "message": "Reunião atualizada com sucesso."})
     except Exception as e:
@@ -5126,10 +5249,10 @@ def finalizar_reuniao(registro_id):
         row[3] = canonical_family_name(row[3])
         row[9] = "Finalizada"
         row[10] = format_timestamp()
-        worksheet.update(f"A{row_index}:K{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
+        worksheet.update(f"A{row_index}:{REUNIOES_LAST_COLUMN}{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
         invalidate_values_cache(REUNIOES_WORKSHEET_NAME)
 
-        familia_id, created = upsert_family_from_meeting(row[3], row[4])
+        familia_id, created = upsert_family_from_meeting(row[3], row[4], row[11])
         message = "Reunião finalizada e família incluída na aba Famílias." if created else "Reunião finalizada. A família já estava cadastrada."
         return jsonify({
             "ok": True,
@@ -5157,7 +5280,7 @@ def cancelar_reuniao(registro_id):
             return error_response("Uma reunião finalizada não pode ser cancelada.", 400)
         row[9] = "Cancelada"
         row[10] = format_timestamp()
-        worksheet.update(f"A{row_index}:K{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
+        worksheet.update(f"A{row_index}:{REUNIOES_LAST_COLUMN}{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
         invalidate_values_cache(REUNIOES_WORKSHEET_NAME)
         return jsonify({"ok": True, "message": "Reunião marcada como cancelada."})
     except Exception as e:
