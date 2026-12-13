@@ -29,7 +29,7 @@ except Exception:
     ZoneInfo = None
 
 app = Flask(__name__)
-APP_RELEASE = "2026.12.11-remover-venda"
+APP_RELEASE = "2026.12.13-responsavel-reuniao"
 DEFAULT_SECRET_KEY = "kokusai-dev-secret-change-this"
 IS_RAILWAY = bool(
     os.getenv("RAILWAY_ENVIRONMENT")
@@ -221,7 +221,11 @@ ENCOMENDAS_HEADERS = [
     "prioridade",
     "percentual_dinheiro_sujo",
 ]
-REUNIOES_HEADERS = ["id", "criado_em", "titulo", "gangue", "icone", "data", "horario", "local", "pauta", "status", "finalizada_em"]
+REUNIOES_HEADERS = [
+    "id", "criado_em", "titulo", "gangue", "icone", "data", "horario", "local", "pauta", "status", "finalizada_em",
+    "responsavel_contato",
+]
+REUNIOES_LAST_COLUMN = chr(ord("A") + len(REUNIOES_HEADERS) - 1)
 FAMILIAS_HEADERS = [
     "id",
     "criado_em",
@@ -2510,7 +2514,7 @@ def _ensure_familias_ready_locked(worksheet, force=False):
         _familias_maintenance_cache["checked_at"] = time.time()
 
 
-def upsert_family_from_meeting(name, icon=""):
+def upsert_family_from_meeting(name, icon="", responsible=""):
     canonical_name = canonical_family_name(name)
     key = normalized_lookup_key(canonical_name)
     if not key:
@@ -2530,6 +2534,10 @@ def upsert_family_from_meeting(name, icon=""):
             if icon and not str(padded[3]).strip():
                 padded[3] = str(icon).strip()
                 changed = True
+            responsible_index = FAMILIAS_HEADERS.index("responsavel_contato")
+            if responsible and not str(padded[responsible_index]).strip():
+                padded[responsible_index] = canonical_staff_name(responsible)
+                changed = True
             if changed:
                 padded[9] = format_timestamp()
                 worksheet.update(f"A{row_index}:O{row_index}", [padded[:len(FAMILIAS_HEADERS)]], value_input_option="RAW")
@@ -2541,6 +2549,7 @@ def upsert_family_from_meeting(name, icon=""):
             "icone": icon,
             "mercado": "Aberto",
             "observacao": "Incluída automaticamente após a finalização de uma reunião.",
+            "responsavel_contato": responsible,
         })
         worksheet.append_row(row, value_input_option="RAW")
         invalidate_values_cache(FAMILIAS_WORKSHEET_NAME)
@@ -3422,6 +3431,7 @@ def build_family_sales_report(month_value=None):
 def normalize_reuniao(row):
     item = row_to_dict(row, REUNIOES_HEADERS)
     item["gangue"] = canonical_family_name(item.get("gangue"))
+    item["responsavel_contato"] = canonical_staff_name(item.get("responsavel_contato"))
     raw_status = str(item.get("status", "")).strip().lower()
     if raw_status == "finalizada":
         item["status"] = "Finalizada"
@@ -5110,8 +5120,11 @@ def list_reunioes():
         }
         for reuniao in reunioes:
             family = families_by_name.get(normalized_lookup_key(reuniao.get("gangue")))
+            # O responsável escrito na própria reunião vale primeiro; sem ele, usa o do cadastro da família.
+            reuniao["responsavel_reuniao"] = reuniao.get("responsavel_contato") or ""
             if family:
-                reuniao["responsavel_contato"] = family.get("responsavel_contato") or ""
+                reuniao["familia_cadastrada"] = True
+                reuniao["responsavel_contato"] = reuniao["responsavel_reuniao"] or family.get("responsavel_contato") or ""
                 reuniao["mercado"] = family.get("mercado") or "Aberto"
         status_order = {"Agendada": 0, "Aguardando confirmação": 1, "Cancelada": 2, "Finalizada": 3}
         reunioes.sort(key=lambda item: (status_order.get(item.get("status"), 0), item.get("data", ""), item.get("horario", "")))
@@ -5137,6 +5150,9 @@ def create_reuniao():
             horario = clean_text_field(data, "horario", "Horário", max_length=5)
             local = clean_text_field(data, "local", "Local", required=False)
             pauta = clean_text_field(data, "pauta", "Pauta", max_length=MAX_OBSERVATION_LENGTH, required=False)
+            responsavel = canonical_staff_name(clean_text_field(
+                data, "responsavel_contato", "Responsável pelo contato", max_length=120, required=False,
+            ))
         except ValueError as validation_error:
             return error_response(str(validation_error), 400)
 
@@ -5150,7 +5166,7 @@ def create_reuniao():
         worksheet = get_reunioes_worksheet()
         worksheet.append_row([
             registro_id, format_timestamp(), titulo, gangue, icone, data_reuniao, horario,
-            local, pauta, "Agendada", ""
+            local, pauta, "Agendada", "", responsavel,
         ], value_input_option="RAW")
         invalidate_values_cache(REUNIOES_WORKSHEET_NAME)
         return jsonify({"ok": True, "message": "Reunião agendada com sucesso.", "id": registro_id}), 201
@@ -5175,6 +5191,9 @@ def update_reuniao(registro_id):
             horario = clean_text_field(data, "horario", "Horário", max_length=5)
             local = clean_text_field(data, "local", "Local", required=False)
             pauta = clean_text_field(data, "pauta", "Pauta", max_length=MAX_OBSERVATION_LENGTH, required=False)
+            responsavel = canonical_staff_name(clean_text_field(
+                data, "responsavel_contato", "Responsável pelo contato", max_length=120, required=False,
+            ))
         except ValueError as validation_error:
             return error_response(str(validation_error), 400)
 
@@ -5199,12 +5218,13 @@ def update_reuniao(registro_id):
         row[6] = horario
         row[7] = local
         row[8] = pauta
+        row[11] = responsavel
         # Ao confirmar novos dados de uma reunião pendente, ela passa a estar agendada.
         if str(row[9]).strip().lower() in {"aguardando confirmação", "aguardando confirmacao", "a confirmar"}:
             row[9] = "Agendada"
             row[10] = ""
 
-        worksheet.update(f"A{row_index}:K{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
+        worksheet.update(f"A{row_index}:{REUNIOES_LAST_COLUMN}{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
         invalidate_values_cache(REUNIOES_WORKSHEET_NAME)
         return jsonify({"ok": True, "message": "Reunião atualizada com sucesso."})
     except Exception as e:
@@ -5229,10 +5249,10 @@ def finalizar_reuniao(registro_id):
         row[3] = canonical_family_name(row[3])
         row[9] = "Finalizada"
         row[10] = format_timestamp()
-        worksheet.update(f"A{row_index}:K{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
+        worksheet.update(f"A{row_index}:{REUNIOES_LAST_COLUMN}{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
         invalidate_values_cache(REUNIOES_WORKSHEET_NAME)
 
-        familia_id, created = upsert_family_from_meeting(row[3], row[4])
+        familia_id, created = upsert_family_from_meeting(row[3], row[4], row[11])
         message = "Reunião finalizada e família incluída na aba Famílias." if created else "Reunião finalizada. A família já estava cadastrada."
         return jsonify({
             "ok": True,
@@ -5260,7 +5280,7 @@ def cancelar_reuniao(registro_id):
             return error_response("Uma reunião finalizada não pode ser cancelada.", 400)
         row[9] = "Cancelada"
         row[10] = format_timestamp()
-        worksheet.update(f"A{row_index}:K{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
+        worksheet.update(f"A{row_index}:{REUNIOES_LAST_COLUMN}{row_index}", [row[:len(REUNIOES_HEADERS)]], value_input_option="RAW")
         invalidate_values_cache(REUNIOES_WORKSHEET_NAME)
         return jsonify({"ok": True, "message": "Reunião marcada como cancelada."})
     except Exception as e:
