@@ -1488,6 +1488,10 @@ td .money-type-badge,td .status-badge{max-width:100%;white-space:normal;line-hei
 .craft-inputs{display:grid;gap:12px}
 .craft-pick{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,.8fr) auto;gap:10px;align-items:end}
 .craft-pick .ghost-btn{min-height:40px}
+.craft-order-pick{display:grid;gap:6px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.08)}
+.craft-order-pick .field-help{margin:0}
+.craft-order-pick .craft-order-note,.craft-order-pick .field-help{max-height:none;opacity:1;transform:none;overflow:visible}
+.craft-order-note{color:#f3c969}
 .craft-picked{display:grid;gap:8px}
 .craft-picked .field-help{margin:0}
 .craft-picked-row{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:8px;align-items:center}

@@ -1733,6 +1733,7 @@ function renderCraftInputs(){
     </div>`;
   }).join("");
   craftInputsBox.innerHTML = `
+    ${craftOrderPickerHtml()}
     <div class="craft-pick">
       <div class="field">
         <label for="craftPickSelect">O que vai craftar</label>
@@ -1745,6 +1746,85 @@ function renderCraftInputs(){
       <button type="button" class="ghost-btn" id="craftPickAdd">Adicionar</button>
     </div>
     <div class="craft-picked">${rows || '<p class="field-help">Nenhum craft no cálculo ainda.</p>'}</div>`;
+}
+
+// Encomenda pendente escolhida na calculadora ("" = nenhuma, "__todas__" = todas as pendentes).
+let craftOrderSelecionada = "";
+let craftOrderAviso = "";
+
+function orderItemsForCraft(item){
+  const itens = Array.isArray(item?.itens) ? item.itens.filter(produto => String(produto?.produto || "").trim()) : [];
+  if(itens.length) return itens.map(produto => ({produto:String(produto.produto).trim(), quantidade:Math.max(0, Math.floor(Number(produto.quantidade || 0)) || 0)}));
+  // Encomendas antigas, sem itens_json: tenta ler "3x Produto" do texto do pedido.
+  const texto = String(item?.o_que_pediu || "").trim();
+  if(!texto) return [];
+  const match = texto.match(/^\s*(?:(\d+)\s*x?\s*)?(.+?)\s*$/i);
+  return [{produto:(match?.[2] || texto).trim(), quantidade:Number(match?.[1] || 1)}];
+}
+
+function craftOrderLabel(item){
+  const family = familyForOrder(item);
+  const nome = family?.nome || item.familia_nome || item.quem_pediu || "Família não vinculada";
+  const itens = orderItemsForCraft(item).map(produto => `${integer(produto.quantidade)}x ${produto.produto}`).join(", ");
+  const timestamp = orderDeadlineTimestamp(item);
+  const prazo = Number.isFinite(timestamp)
+    ? new Date(timestamp).toLocaleString("pt-BR", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"})
+    : String(item.para_quando_exibicao || item.para_quando || "").trim();
+  return `${item.prioridade ? "★ " : ""}${nome}${itens ? ` · ${itens}` : ""}${prazo ? ` · prazo ${prazo}` : ""}`;
+}
+
+function sortedPendingOrders(){
+  return [...encomendasCache].sort((a, b) => {
+    if(Boolean(a.prioridade) !== Boolean(b.prioridade)) return a.prioridade ? -1 : 1;
+    const da = orderDeadlineTimestamp(a), db = orderDeadlineTimestamp(b);
+    return (Number.isFinite(da) ? da : Infinity) - (Number.isFinite(db) ? db : Infinity);
+  });
+}
+
+function craftOrderPickerHtml(){
+  const pedidos = sortedPendingOrders();
+  if(!pedidos.length){
+    return `<div class="craft-order-pick"><p class="field-help">Nenhuma encomenda pendente para calcular.</p></div>`;
+  }
+  if(craftOrderSelecionada && craftOrderSelecionada !== "__todas__" && !pedidos.some(item => item.id === craftOrderSelecionada)) craftOrderSelecionada = "";
+  const options = pedidos.map(item => `<option value="${escapeHtml(item.id)}"${item.id === craftOrderSelecionada ? " selected" : ""}>${escapeHtml(craftOrderLabel(item))}</option>`).join("");
+  return `<div class="craft-order-pick">
+      <div class="field">
+        <label for="craftOrderSelect">Calcular encomenda pendente</label>
+        <select id="craftOrderSelect">
+          <option value="">Escolha a encomenda</option>
+          ${pedidos.length > 1 ? `<option value="__todas__"${craftOrderSelecionada === "__todas__" ? " selected" : ""}>Todas as encomendas pendentes (${integer(pedidos.length)})</option>` : ""}
+          ${options}
+        </select>
+      </div>
+      ${craftOrderAviso ? `<p class="field-help craft-order-note">${escapeHtml(craftOrderAviso)}</p>` : ""}
+    </div>`;
+}
+
+function applyOrderToCraft(orderId){
+  craftOrderSelecionada = orderId || "";
+  craftOrderAviso = "";
+  if(!craftOrderSelecionada){
+    renderCraftInputs();
+    return;
+  }
+  const pedidos = craftOrderSelecionada === "__todas__"
+    ? encomendasCache
+    : encomendasCache.filter(item => item.id === craftOrderSelecionada);
+  const recipesByKey = new Map(craftRecipes.map(recipe => [craftKey(recipe.nome), recipe]));
+  const semCraft = new Set();
+  // Troca o cálculo atual pelos itens da encomenda (o que você já tem continua preenchido).
+  Object.keys(craftQuantities).forEach(key => delete craftQuantities[key]);
+  pedidos.forEach(pedido => {
+    orderItemsForCraft(pedido).forEach(produto => {
+      const recipe = recipesByKey.get(craftKey(produto.produto));
+      if(!recipe){ semCraft.add(produto.produto); return; }
+      if(produto.quantidade > 0) craftQuantities[recipe.id] = (Number(craftQuantities[recipe.id] || 0) || 0) + produto.quantidade;
+    });
+  });
+  if(semCraft.size) craftOrderAviso = `Sem craft cadastrado, fora do cálculo: ${Array.from(semCraft).join(", ")}.`;
+  renderCraftInputs();
+  renderCraft();
 }
 
 function addPickedCraft(){
@@ -1900,6 +1980,10 @@ craftInputsBox?.addEventListener("keydown", event => {
   addPickedCraft();
 });
 
+craftInputsBox?.addEventListener("change", event => {
+  if(event.target.id === "craftOrderSelect") applyOrderToCraft(event.target.value);
+});
+
 craftInputsBox?.addEventListener("input", event => {
   const input = event.target.closest("[data-craft-recipe]");
   if(!input) return;
@@ -1929,6 +2013,8 @@ craftForm?.addEventListener("submit", (e) => {
 });
 
 clearCraftBtn?.addEventListener("click", () => {
+  craftOrderSelecionada = "";
+  craftOrderAviso = "";
   Object.keys(craftQuantities).forEach(key => delete craftQuantities[key]);
   Object.keys(craftInventory).forEach(key => delete craftInventory[key]);
   renderCraftInputs();
@@ -2394,6 +2480,7 @@ async function loadEncomendas(){
     encomendasCache = Array.isArray(data) ? data : [];
     renderEncomendas();
     renderDashEncomendas();
+    renderCraftInputs();
   }catch(error){
     encomendasCache = [];
     updateOrderFilterCount(0);

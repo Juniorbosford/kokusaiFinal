@@ -1,4 +1,15 @@
-# KOKUSAI — Season zerada (`2026.11.26-season-zerada`)
+# KOKUSAI — Craft da encomenda pendente (`2026.12.13-craft-encomenda`)
+
+Identificador: `2026.12.13-craft-encomenda`
+
+- **Craft:** a calculadora ganhou a lista **Calcular encomenda pendente**. Escolha uma encomenda (prioritárias primeiro, depois pelo prazo) ou **Todas as encomendas pendentes** e os itens dela entram no cálculo com as quantidades do pedido. Itens sem craft cadastrado (ex.: munição) ficam fora e aparecem num aviso.
+- Escolher uma encomenda troca o cálculo atual; o que você já marcou em "Tenho" continua. Dá para ajustar quantidades e somar outros crafts depois.
+
+Depois do deploy, abra `/health` e confirme `"version": "2026.12.13-craft-encomenda"`.
+
+---
+
+# Versão anterior — Season zerada (`2026.11.26-season-zerada`)
 
 Identificador: `2026.11.26-season-zerada`
 
